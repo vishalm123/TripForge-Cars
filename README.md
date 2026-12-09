@@ -11,7 +11,7 @@
 | Area | State |
 |---|---|
 | Database schema, migrations, synthetic data, validation | ✅ Done (VIS-24) |
-| Local dev Postgres + dbmate (`docker-compose.dev.yml`) | ⏳ VIS-24 |
+| Local dev Postgres + dbmate (`docker-compose.dev.yml`) | ✅ Done (VIS-24) |
 | Flask app factory, config, SQLAlchemy, `GET /health` | ⬜ VIS-25 |
 | `GET /api/cars`, `GET /api/cars/{id}` with date-aware availability, OpenAPI | ⬜ VIS-26 |
 | Jinja pages: search, detail, reserve | ⬜ VIS-27 |

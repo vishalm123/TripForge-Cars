@@ -2,10 +2,10 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from flask import Flask
-from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
 
-from app.db import get_session, init_db
+from app.db import init_db
+
+from .blueprints.health import health_bp
 
 # Repo root .env, found from this file's location, not from the current folder.
 # Real environment variables (Docker, CI) win over .env (override=False).
@@ -16,6 +16,7 @@ REQUIRED_SETTINGS = ["SECRET_KEY", "DATABASE_URL"]
 
 def create_app(test_config=None):
     app = Flask(__name__)
+
     load_dotenv(ENV_FILE, override=False)
     app.config.from_pyfile("config.py")
 
@@ -42,18 +43,5 @@ def create_app(test_config=None):
     # Only after the settings are validated.
     init_db(app)
 
-    @app.route("/hello")
-    def hello():
-        return "Hello, World!"
-
-    @app.route("/health")
-    def health():
-        try:
-            get_session().execute(text("SELECT 1"))
-        except SQLAlchemyError:
-            app.logger.exception("health check: database unreachable")
-            error = {"code": "UNAVAILABLE", "message": "Database is unavailable."}
-            return {"error": error}, 503
-        return {"status": "ok"}
-
+    app.register_blueprint(health_bp)
     return app

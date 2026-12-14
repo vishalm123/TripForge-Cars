@@ -2,6 +2,10 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from flask import Flask
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.db import get_session, init_db
 
 # Repo root .env, found from this file's location, not from the current folder.
 # Real environment variables (Docker, CI) win over .env (override=False).
@@ -35,8 +39,21 @@ def create_app(test_config=None):
         raise RuntimeError("DB_STATEMENT_TIMEOUT_MS must be greater than 0.")
     app.config["DB_STATEMENT_TIMEOUT_MS"] = timeout_ms
 
+    # Only after the settings are validated.
+    init_db(app)
+
     @app.route("/hello")
     def hello():
         return "Hello, World!"
+
+    @app.route("/health")
+    def health():
+        try:
+            get_session().execute(text("SELECT 1"))
+        except SQLAlchemyError:
+            app.logger.exception("health check: database unreachable")
+            error = {"code": "UNAVAILABLE", "message": "Database is unavailable."}
+            return {"error": error}, 503
+        return {"status": "ok"}
 
     return app

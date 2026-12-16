@@ -52,10 +52,30 @@ COMPANIES = [
 CATEGORIES = {
     "ECONOMY": (39, [4, 5], ["Mockmotors Pico", "Demo Spark", "Sampleton Mini"], 24),
     "COMPACT": (49, [5], ["Mockmotors Civet", "Demo Corolette", "Fixture Golfo"], 22),
-    "MIDSIZE": (62, [5], ["Mockmotors Altima-ish", "Demo Camber", "Synthwood Sedan"], 20),
-    "SUV": (84, [5, 7], ["Mockmotors Trailmock", "Demo Explorer-ish", "Placeholder 4x4"], 18),
-    "MINIVAN": (96, [7, 8], ["Mockmotors Familia", "Demo Caravan-ish", "Seedman Shuttle"], 8),
-    "LUXURY": (165, [4, 5], ["Mockmotors Prestige", "Demo Grand Tourer", "Draftly Elite"], 8),
+    "MIDSIZE": (
+        62,
+        [5],
+        ["Mockmotors Altima-ish", "Demo Camber", "Synthwood Sedan"],
+        20,
+    ),
+    "SUV": (
+        84,
+        [5, 7],
+        ["Mockmotors Trailmock", "Demo Explorer-ish", "Placeholder 4x4"],
+        18,
+    ),
+    "MINIVAN": (
+        96,
+        [7, 8],
+        ["Mockmotors Familia", "Demo Caravan-ish", "Seedman Shuttle"],
+        8,
+    ),
+    "LUXURY": (
+        165,
+        [4, 5],
+        ["Mockmotors Prestige", "Demo Grand Tourer", "Draftly Elite"],
+        8,
+    ),
 }
 CATEGORY_ORDER = list(CATEGORIES)  # stable order
 
@@ -66,10 +86,38 @@ CITY_FACTOR = {"NYC": 1.25, "LAX": 1.10, "SFO": 1.20, "MIA": 1.00, "CHI": 0.95}
 LENGTHS = [1, 2, 3, 4, 5, 6, 7, 10, 14, 21]
 LENGTH_WEIGHTS = [10, 14, 18, 14, 12, 8, 12, 6, 4, 2]
 
-FIRST_NAMES = ["Avery", "Jordan", "Riley", "Morgan", "Casey", "Taylor", "Quinn", "Rowan",
-               "Sage", "Parker", "Emerson", "Hayden", "Kai", "Logan", "Reese", "Skyler"]
-LAST_NAMES = ["Testwell", "Sampleton", "Mockford", "Demoson", "Fakeley", "Stubbs",
-              "Fixture", "Seedman", "Placeholder", "Synthwood", "Draftly", "Pilotson"]
+FIRST_NAMES = [
+    "Avery",
+    "Jordan",
+    "Riley",
+    "Morgan",
+    "Casey",
+    "Taylor",
+    "Quinn",
+    "Rowan",
+    "Sage",
+    "Parker",
+    "Emerson",
+    "Hayden",
+    "Kai",
+    "Logan",
+    "Reese",
+    "Skyler",
+]
+LAST_NAMES = [
+    "Testwell",
+    "Sampleton",
+    "Mockford",
+    "Demoson",
+    "Fakeley",
+    "Stubbs",
+    "Fixture",
+    "Seedman",
+    "Placeholder",
+    "Synthwood",
+    "Draftly",
+    "Pilotson",
+]
 
 # Fixed "now" for generated timestamps -> output never depends on wall-clock time.
 BOOKING_EPOCH = datetime(2026, 12, 1, tzinfo=timezone.utc)
@@ -92,7 +140,9 @@ class Car:
     transmission: str
     price_cents: int
     active: bool
-    booked: list[tuple[date, date]] = field(default_factory=list)  # CONFIRMED [pickup, return)
+    booked: list[tuple[date, date]] = field(
+        default_factory=list
+    )  # CONFIRMED [pickup, return)
 
 
 @dataclass
@@ -141,17 +191,21 @@ def generate_cars(rng: random.Random, n_cars: int) -> list[Car]:
             active = rng.random() >= INACTIVE_SHARE
         _, seat_options, models, _ = CATEGORIES[category]
         manual_ok = category in ("ECONOMY", "COMPACT")
-        cars.append(Car(
-            car_id=f"CAR-{1000 + i}",
-            company_id=rng.choice(COMPANIES)[0],
-            city_code=city,
-            category=category,
-            model=rng.choice(models),
-            seats=rng.choice(seat_options),
-            transmission="MANUAL" if manual_ok and rng.random() < 0.15 else "AUTOMATIC",
-            price_cents=daily_price_cents(rng, category, city),
-            active=active,
-        ))
+        cars.append(
+            Car(
+                car_id=f"CAR-{1000 + i}",
+                company_id=rng.choice(COMPANIES)[0],
+                city_code=city,
+                category=category,
+                model=rng.choice(models),
+                seats=rng.choice(seat_options),
+                transmission="MANUAL"
+                if manual_ok and rng.random() < 0.15
+                else "AUTOMATIC",
+                price_cents=daily_price_cents(rng, category, city),
+                active=active,
+            )
+        )
 
     demo = sum(1 for c in cars if c.city_code == DEMO_CITY and c.active)
     if demo < MIN_DEMO_CARS:
@@ -164,7 +218,9 @@ def overlaps(a_start: date, a_end: date, b_start: date, b_end: date) -> bool:
     return a_start < b_end and b_start < a_end
 
 
-def generate_reservations(rng: random.Random, cars: list[Car], n_res: int) -> list[Reservation]:
+def generate_reservations(
+    rng: random.Random, cars: list[Car], n_res: int
+) -> list[Reservation]:
     active_cars = [c for c in cars if c.active]
     window_days = (WINDOW_END - WINDOW_START).days
     out: list[Reservation] = []
@@ -179,7 +235,9 @@ def generate_reservations(rng: random.Random, cars: list[Car], n_res: int) -> li
             ret = pickup + timedelta(days=length)
             # CANCELLED rows may overlap anything: the exclusion constraint ignores them,
             # and the seed deliberately contains some to prove that.
-            if status == "CANCELLED" or not any(overlaps(pickup, ret, s, e) for s, e in car.booked):
+            if status == "CANCELLED" or not any(
+                overlaps(pickup, ret, s, e) for s, e in car.booked
+            ):
                 break
         else:
             continue
@@ -188,16 +246,18 @@ def generate_reservations(rng: random.Random, cars: list[Car], n_res: int) -> li
         pickup_dt = datetime(pickup.year, pickup.month, pickup.day, tzinfo=timezone.utc)
         lead_minutes = int((pickup_dt - BOOKING_EPOCH).total_seconds() // 60)
         created = BOOKING_EPOCH + timedelta(minutes=rng.randint(0, lead_minutes - 60))
-        out.append(Reservation(
-            reservation_id=f"RS-{number}",
-            car_id=car.car_id,
-            pickup=pickup,
-            ret=ret,
-            driver_name=f"{rng.choice(FIRST_NAMES)} {rng.choice(LAST_NAMES)}",
-            total_cents=length * car.price_cents,
-            status=status,
-            created_at=created,
-        ))
+        out.append(
+            Reservation(
+                reservation_id=f"RS-{number}",
+                car_id=car.car_id,
+                pickup=pickup,
+                ret=ret,
+                driver_name=f"{rng.choice(FIRST_NAMES)} {rng.choice(LAST_NAMES)}",
+                total_cents=length * car.price_cents,
+                status=status,
+                created_at=created,
+            )
+        )
         number += 1
     return out
 
@@ -217,21 +277,67 @@ def render_sql(seed: int, cars: list[Car], reservations: list[Reservation]) -> s
         "\\set ON_ERROR_STOP on",
         "BEGIN;",
         "TRUNCATE reservations, cars, companies, locations RESTART IDENTITY CASCADE;",
-        copy_block("locations", ["city_code", "city_name", "branch_name"], [list(x) for x in LOCATIONS]),
-        copy_block("companies", ["company_id", "name"], [[str(i), n] for i, n in COMPANIES]),
+        copy_block(
+            "locations",
+            ["city_code", "city_name", "branch_name"],
+            [list(x) for x in LOCATIONS],
+        ),
+        copy_block(
+            "companies", ["company_id", "name"], [[str(i), n] for i, n in COMPANIES]
+        ),
         copy_block(
             "cars",
-            ["car_id", "company_id", "city_code", "category", "model", "seats",
-             "transmission", "daily_price_usd", "active"],
-            [[c.car_id, str(c.company_id), c.city_code, c.category, c.model, str(c.seats),
-              c.transmission, money(c.price_cents), "true" if c.active else "false"] for c in cars],
+            [
+                "car_id",
+                "company_id",
+                "city_code",
+                "category",
+                "model",
+                "seats",
+                "transmission",
+                "daily_price_usd",
+                "active",
+            ],
+            [
+                [
+                    c.car_id,
+                    str(c.company_id),
+                    c.city_code,
+                    c.category,
+                    c.model,
+                    str(c.seats),
+                    c.transmission,
+                    money(c.price_cents),
+                    "true" if c.active else "false",
+                ]
+                for c in cars
+            ],
         ),
         copy_block(
             "reservations",
-            ["reservation_id", "car_id", "pickup_date", "return_date", "driver_name",
-             "total_price_usd", "status", "created_at"],
-            [[r.reservation_id, r.car_id, r.pickup.isoformat(), r.ret.isoformat(), r.driver_name,
-              money(r.total_cents), r.status, ts(r.created_at)] for r in reservations],
+            [
+                "reservation_id",
+                "car_id",
+                "pickup_date",
+                "return_date",
+                "driver_name",
+                "total_price_usd",
+                "status",
+                "created_at",
+            ],
+            [
+                [
+                    r.reservation_id,
+                    r.car_id,
+                    r.pickup.isoformat(),
+                    r.ret.isoformat(),
+                    r.driver_name,
+                    money(r.total_cents),
+                    r.status,
+                    ts(r.created_at),
+                ]
+                for r in reservations
+            ],
         ),
         # New API reservations continue after the seeded ones.
         "SELECT setval('reservation_number_seq', "
@@ -243,11 +349,17 @@ def render_sql(seed: int, cars: list[Car], reservations: list[Reservation]) -> s
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--cars", type=int, default=DEV_CARS)
     p.add_argument("--reservations", type=int, default=DEV_RESERVATIONS)
-    p.add_argument("--full", action="store_true", help=f"use target sizes ({FULL_CARS}/{FULL_RESERVATIONS})")
+    p.add_argument(
+        "--full",
+        action="store_true",
+        help=f"use target sizes ({FULL_CARS}/{FULL_RESERVATIONS})",
+    )
     p.add_argument("--out", type=Path, default=Path(__file__).with_name("seed.sql"))
     args = p.parse_args()
     if args.full:
@@ -258,9 +370,13 @@ def main() -> None:
     reservations = generate_reservations(rng, cars, args.reservations)
     sql = render_sql(args.seed, cars, reservations)
 
-    args.out.write_bytes(sql.encode("utf-8"))  # bytes -> identical LF output on every OS
+    args.out.write_bytes(
+        sql.encode("utf-8")
+    )  # bytes -> identical LF output on every OS
     digest = hashlib.sha256(sql.encode("utf-8")).hexdigest()[:16]
-    print(f"wrote {args.out} cars={len(cars)} reservations={len(reservations)} sha256[:16]={digest}")
+    print(
+        f"wrote {args.out} cars={len(cars)} reservations={len(reservations)} sha256[:16]={digest}"
+    )
 
 
 if __name__ == "__main__":

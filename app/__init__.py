@@ -5,7 +5,9 @@ from flask import Flask
 
 from app.db import init_db
 
+from .blueprints.api.cars import api
 from .blueprints.health import health_bp
+from .blueprints.web.cars import web
 
 # Repo root .env, found from this file's location, not from the current folder.
 # Real environment variables (Docker, CI) win over .env (override=False).
@@ -44,4 +46,7 @@ def create_app(test_config=None):
     init_db(app)
 
     app.register_blueprint(health_bp)
+    app.register_blueprint(web)
+    app.register_blueprint(api, url_prefix="/api")
+
     return app

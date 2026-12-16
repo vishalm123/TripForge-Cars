@@ -6,6 +6,7 @@ from app.db import get_session
 
 health_bp = Blueprint("health", __name__)
 
+
 @health_bp.route("/health")
 def health():
     try:

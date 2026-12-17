@@ -12,7 +12,7 @@
 |---|---|
 | Database schema, migrations, synthetic data, validation | ✅ Done (VIS-24) |
 | Local dev Postgres + dbmate (`docker-compose.dev.yml`) | ✅ Done (VIS-24) |
-| Flask app factory, config, SQLAlchemy, `GET /health` | ⬜ VIS-25 |
+| Flask app factory, config, SQLAlchemy, blueprints, `GET /health`, error handling, request logging | ✅ Done (VIS-25) |
 | `GET /api/cars`, `GET /api/cars/{id}` with date-aware availability, OpenAPI | ⬜ VIS-26 |
 | Jinja pages: search, detail, reserve | ⬜ VIS-27 |
 | `POST /api/reservations`, `GET /api/reservations/{id}` (409 on overlap) | ⬜ VIS-28 |
@@ -33,14 +33,15 @@ The planner's AI agent calls this service's **read-only search endpoints** throu
 
 | Layer | Technology |
 |---|---|
-| App | Python, Flask, Jinja, SQLAlchemy, psycopg 3 |
+| App | Python 3.14, Flask, Jinja, SQLAlchemy 2, psycopg 3 |
+| Packaging | [uv](https://docs.astral.sh/uv/) (`pyproject.toml` + `uv.lock`), ruff, pytest |
 | Database | PostgreSQL 17 + `btree_gist`, migrations with [dbmate](https://github.com/amacneil/dbmate) |
 | Data generation | Python, standard library only, fixed random seed |
 | Local infrastructure | Docker, Docker Compose |
 
 ## Quick start (Windows PowerShell)
 
-**Prerequisites:** Docker Desktop, Python 3.10+ (the data generator uses only the standard library).
+**Prerequisites:** Docker Desktop and [uv](https://docs.astral.sh/uv/). uv installs Python 3.14 (pinned in `.python-version`) and the dependencies; the data generator itself needs only Python 3.11+ and the standard library.
 
 ### 1. Configure
 
@@ -69,6 +70,59 @@ docker compose -f docker-compose.dev.yml exec -T postgres psql -U cars_svc -d tr
 ```
 
 The last command prints `All cars data checks passed.` and a summary row, or stops with `FAIL: ...`.
+
+### 3. Install dependencies and run the app
+
+```powershell
+uv sync
+```
+```powershell
+uv run flask --app app run --port 3002
+```
+
+Open <http://localhost:3002/> (placeholder search page) and <http://localhost:3002/health>. Add `--debug` for auto-reload while developing, but note that debug mode shows Flask's debugger instead of the app's 500 page.
+
+The app refuses to start if `DATABASE_URL` or `SECRET_KEY` is missing, or if `DB_STATEMENT_TIMEOUT_MS` / `LOG_LEVEL` is invalid.
+
+### Lint
+
+```powershell
+uv run ruff check .
+```
+```powershell
+uv run ruff format --check .
+```
+
+## HTTP endpoints (so far)
+
+| Method | Path | Response |
+|---|---|---|
+| GET | `/health` | `200 {"status":"ok"}`, or `503` with error code `UNAVAILABLE` when the database is unreachable |
+| GET | `/api/cars` | Placeholder `{"data": [], "pagination": {...}}`; real search arrives in VIS-26 |
+| GET | `/` | Placeholder search page; real pages arrive in VIS-27 |
+
+**Errors** use one shape everywhere under `/api/`: `{"error": {"code", "message"}}` with codes `VALIDATION_ERROR` 400, `NOT_FOUND` 404, `METHOD_NOT_ALLOWED` 405, `CONFLICT` 409, `INTERNAL` 500, `UNAVAILABLE` 503. Other paths get an HTML error page. Unexpected errors return a generic message; the details go to the log only.
+
+**Logging:** one line per request (`GET /api/cars 200 0.4ms`); 4xx are logged as warnings, crashes with the full traceback. Request bodies are never logged.
+
+## Project structure
+
+```text
+app/
+├── __init__.py          # create_app(): load .env, validate config, wire everything
+├── config.py            # settings read from the environment
+├── db.py                # engine (pool, statement timeout) + one session per request
+├── errors.py            # JSON / HTML error responses with contract codes
+├── request_logging.py   # one log line per request
+├── blueprints/
+│   ├── health.py        # GET /health
+│   ├── api/cars.py      # /api/* (JSON)
+│   └── web/cars.py      # HTML pages
+└── templates/           # base.html layout, search.html, error.html
+db/
+├── migrations/          # dbmate SQL migrations
+└── seed/                # generate.py (synthetic data), validate.sql (invariants)
+```
 
 ## Data model
 
@@ -130,7 +184,15 @@ erDiagram
 
 ## Environment variables
 
-See [.env.example](.env.example).
+Full list with comments: [.env.example](.env.example). Real environment variables (Docker, CI) take priority over `.env`.
+
+| Variable | Required | Default | Used for |
+|---|---|---|---|
+| `DATABASE_URL` | yes | – | SQLAlchemy URL, e.g. `postgresql+psycopg://cars_svc:…@localhost:5434/tripforge_cars` |
+| `SECRET_KEY` | yes | – | Flask session signing |
+| `DB_STATEMENT_TIMEOUT_MS` | no | `5000` | Postgres cancels queries that run longer |
+| `LOG_LEVEL` | no | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` / `POSTGRES_HOST_PORT` | for Docker | – / – / – / `5434` | Dev database container (`docker-compose.dev.yml`) |
 
 ## Changelog
 

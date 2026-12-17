@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}RentMock{% endblock %} · synthetic car rentals</title>
+</head>
+<body>
+    <header>
+        <a href="{{ url_for('web.index') }}">RentMock</a>
+        <p><strong>Synthetic demo data.</strong> No real cars, companies or reservations.</p>
+    </header>
+
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>

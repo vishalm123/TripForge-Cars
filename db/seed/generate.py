@@ -2,7 +2,7 @@
 """Deterministic synthetic data generator for RentMock (tripforge-cars).
 
 Writes a single SQL file that TRUNCATEs the tables and bulk-loads them with
-COPY. Standard library only, so it runs on any Python 3.10+ and is NOT a
+COPY. Standard library only, so it runs on any Python 3.11+ and is NOT a
 runtime dependency of the Flask service.
 
 Same --seed + same sizes  ->  byte-identical output file.
@@ -19,7 +19,7 @@ import argparse
 import hashlib
 import random
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
@@ -120,7 +120,7 @@ LAST_NAMES = [
 ]
 
 # Fixed "now" for generated timestamps -> output never depends on wall-clock time.
-BOOKING_EPOCH = datetime(2026, 12, 1, tzinfo=timezone.utc)
+BOOKING_EPOCH = datetime(2026, 12, 1, tzinfo=UTC)
 
 INACTIVE_SHARE = 0.03  # a few cars are out of service (active = false)
 MIN_DEMO_CARS = 10
@@ -243,7 +243,7 @@ def generate_reservations(
             continue
         if status == "CONFIRMED":
             car.booked.append((pickup, ret))
-        pickup_dt = datetime(pickup.year, pickup.month, pickup.day, tzinfo=timezone.utc)
+        pickup_dt = datetime(pickup.year, pickup.month, pickup.day, tzinfo=UTC)
         lead_minutes = int((pickup_dt - BOOKING_EPOCH).total_seconds() // 60)
         created = BOOKING_EPOCH + timedelta(minutes=rng.randint(0, lead_minutes - 60))
         out.append(
@@ -340,8 +340,11 @@ def render_sql(seed: int, cars: list[Car], reservations: list[Reservation]) -> s
             ],
         ),
         # New API reservations continue after the seeded ones.
-        "SELECT setval('reservation_number_seq', "
-        "COALESCE((SELECT max(substring(reservation_id FROM 4)::bigint) FROM reservations), 100000), true);",
+        (
+            "SELECT setval('reservation_number_seq', "
+            "COALESCE((SELECT max(substring(reservation_id FROM 4)::bigint) "
+            "FROM reservations), 100000), true);"
+        ),
         "COMMIT;",
         "ANALYZE;",
     ]

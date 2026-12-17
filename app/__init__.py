@@ -4,6 +4,8 @@ from dotenv import load_dotenv
 from flask import Flask
 
 from app.db import init_db
+from app.errors import register_error_handlers
+from app.request_logging import init_request_logging
 
 from .blueprints.api.cars import api
 from .blueprints.health import health_bp
@@ -44,6 +46,8 @@ def create_app(test_config=None):
 
     # Only after the settings are validated.
     init_db(app)
+    init_request_logging(app)
+    register_error_handlers(app)
 
     app.register_blueprint(health_bp)
     app.register_blueprint(web)

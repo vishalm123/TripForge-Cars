@@ -1,0 +1,207 @@
+openapi: 3.1.0
+info:
+  title: RentMock Cars API
+  version: 0.1.0
+  description: |
+    Synthetic car rental search API for TripForge. All data is synthetic. No real cars, companies or payments exist.
+
+    Conventions:
+      JSON with snake_case keys, timestamps in ISO 8601 UTC (`Z`), dates as `YYYY-MM-DD`, money as USD numbers with 2 decimals.
+      Rental periods are half-open `[pickup_date, return_date)`: the return day is free for the next renter.
+
+  license:
+    name: MIT
+    identifier: MIT
+
+security: []
+servers:
+  - url: http://localhost:3002
+
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Liveness and database check
+      responses:
+        "200":
+          description: Service and database are up
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+  /api/cars:
+    get:
+      operationId: searchCars
+      summary: Search cars
+      description: |
+        Active cars in one city, optionally filtered by category.
+
+        Dates are optional, but `pickup_date` and `return_date` must be sent together or not at all.
+        When given, both must fall within 2027-03-01..2027-05-31, `return_date` must be after `pickup_date`,
+        and the rental must be 1 to 30 days. Only cars free for the whole period are returned,
+        and each car includes `available`, `days` and `total_price_usd`.
+      parameters:
+        - { name: city, in: query, required: true, schema: { $ref: "#/components/schemas/City" } }
+        - $ref: "#/components/parameters/PickupDate"
+        - $ref: "#/components/parameters/ReturnDate"
+        - { name: category, in: query, required: false, schema: { $ref: "#/components/schemas/Category" } }
+        - name: sort
+          in: query
+          required: false
+          description: "`price` = cheapest daily price first, `seats` = most seats first."
+          schema: { type: string, enum: [price, seats], default: price }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Matching cars (may be empty)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, pagination]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Car" } }
+                  pagination: { $ref: "#/components/schemas/Pagination" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+  /api/cars/{car_id}:
+    get:
+      operationId: getCar
+      summary: Car details
+      description: |
+        One car by ID. With `pickup_date` and `return_date` (same rules as search), the response also says
+        whether the car is free for that period (`available`) and the price (`days`, `total_price_usd`).
+      parameters:
+        - { name: car_id, in: path, required: true, schema: { $ref: "#/components/schemas/CarId" } }
+        - $ref: "#/components/parameters/PickupDate"
+        - $ref: "#/components/parameters/ReturnDate"
+      responses:
+        "200":
+          description: Car details
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Car" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, const: ok }
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, enum: [VALIDATION_ERROR, NOT_FOUND, METHOD_NOT_ALLOWED, CONFLICT, UNAVAILABLE, INTERNAL] }
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: { type: string }
+                  issue: { type: string }
+
+    CarId:
+      type: string
+      pattern: "^CAR-[0-9]+$"
+      example: CAR-1024
+
+    City:
+      type: string
+      description: NYC = New York, LAX = Los Angeles, SFO = San Francisco, MIA = Miami, CHI = Chicago.
+      enum: [NYC, LAX, SFO, MIA, CHI]
+
+    Category:
+      type: string
+      enum: [ECONOMY, COMPACT, MIDSIZE, SUV, MINIVAN, LUXURY]
+
+    Car:
+      type: object
+      required: [car_id, company, city, city_name, category, model, seats, transmission, daily_price_usd, is_synthetic]
+      properties:
+        car_id: { $ref: "#/components/schemas/CarId" }
+        company: { type: string, example: Demo Drive }
+        city: { $ref: "#/components/schemas/City" }
+        city_name: { type: string, example: Los Angeles }
+        category: { $ref: "#/components/schemas/Category" }
+        model: { type: string, example: Demo Camber }
+        seats: { type: integer, minimum: 2, maximum: 9, example: 5 }
+        transmission: { type: string, enum: [AUTOMATIC, MANUAL] }
+        daily_price_usd: { type: number, example: 62.00 }
+        is_synthetic: { type: boolean, const: true }
+        available:
+          type: boolean
+          description: Only present when dates were sent. True if no confirmed reservation overlaps the period.
+        days:
+          type: integer
+          minimum: 1
+          maximum: 30
+          description: Only present when dates were sent. `return_date - pickup_date`.
+          example: 5
+        total_price_usd:
+          type: number
+          description: Only present when dates were sent. `days * daily_price_usd`.
+          example: 310.00
+
+    Pagination:
+      type: object
+      required: [limit, offset, total]
+      properties:
+        limit: { type: integer }
+        offset: { type: integer }
+        total: { type: integer }
+
+  parameters:
+    PickupDate:
+      name: pickup_date
+      in: query
+      required: false
+      description: First day of the rental. Send together with `return_date`.
+      schema: { type: string, format: date }
+      example: "2027-03-15"
+    ReturnDate:
+      name: return_date
+      in: query
+      required: false
+      description: Day the car is returned (not charged). Send together with `pickup_date`.
+      schema: { type: string, format: date }
+      example: "2027-03-20"
+    Limit: { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    Offset: { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+
+  responses:
+    ValidationError:
+      description: Invalid request
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error:
+              code: VALIDATION_ERROR
+              message: Request validation failed
+              details: [{ field: return_date, issue: must be after pickup_date }]
+    NotFound:
+      description: Resource does not exist
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: NOT_FOUND, message: "Car CAR-999999 not found" } }
+    Unavailable:
+      description: Dependency (database) unavailable
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { code: UNAVAILABLE, message: Database unavailable } }

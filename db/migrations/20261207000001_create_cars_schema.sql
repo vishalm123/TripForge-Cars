@@ -29,7 +29,7 @@ CREATE TABLE cars (
     model            TEXT          NOT NULL CHECK (length(model) BETWEEN 1 AND 100),
     seats            SMALLINT      NOT NULL CHECK (seats BETWEEN 2 AND 9),
     transmission     TEXT          NOT NULL DEFAULT 'AUTOMATIC' CHECK (transmission IN ('AUTOMATIC', 'MANUAL')),
-    daily_price_usd  NUMERIC(10,2) NOT NULL CHECK (daily_price_usd > 0),
+    daily_price_usd  NUME   RIC(10,2) NOT NULL CHECK (daily_price_usd > 0),
     active           BOOLEAN       NOT NULL DEFAULT TRUE,
     is_synthetic     BOOLEAN       NOT NULL DEFAULT TRUE CHECK (is_synthetic)
 );

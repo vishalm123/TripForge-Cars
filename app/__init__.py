@@ -5,6 +5,7 @@ from flask import Flask
 
 from app.db import init_db
 from app.errors import register_error_handlers
+from app.json_provider import ContractJSONProvider
 from app.request_logging import init_request_logging
 
 from .blueprints.api.cars import api
@@ -20,6 +21,7 @@ REQUIRED_SETTINGS = ["SECRET_KEY", "DATABASE_URL"]
 
 def create_app(test_config=None):
     app = Flask(__name__)
+    app.json = ContractJSONProvider(app)
 
     load_dotenv(ENV_FILE, override=False)
     app.config.from_pyfile("config.py")

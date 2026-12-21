@@ -13,7 +13,7 @@
 | Database schema, migrations, synthetic data, validation | ✅ Done (VIS-24) |
 | Local dev Postgres + dbmate (`docker-compose.dev.yml`) | ✅ Done (VIS-24) |
 | Flask app factory, config, SQLAlchemy, blueprints, `GET /health`, error handling, request logging | ✅ Done (VIS-25) |
-| `GET /api/cars`, `GET /api/cars/{id}` with date-aware availability, OpenAPI | ⬜ VIS-26 |
+| `GET /api/cars`, `GET /api/cars/{id}` with date-aware availability, OpenAPI contract | ✅ Done (VIS-26) |
 | Jinja pages: search, detail, reserve | ⬜ VIS-27 |
 | `POST /api/reservations`, `GET /api/reservations/{id}` (409 on overlap) | ⬜ VIS-28 |
 | pytest suite, Dockerfile (gunicorn), CI with ruff | ⬜ VIS-29 |
@@ -35,6 +35,7 @@ The planner's AI agent calls this service's **read-only search endpoints** throu
 |---|---|
 | App | Python 3.14, Flask, Jinja, SQLAlchemy 2, psycopg 3 |
 | Packaging | [uv](https://docs.astral.sh/uv/) (`pyproject.toml` + `uv.lock`), ruff, pytest |
+| Validation / API contract | Pydantic 2, OpenAPI 3.1 (`docs/openapi.yaml`, linted with Redocly) |
 | Database | PostgreSQL 17 + `btree_gist`, migrations with [dbmate](https://github.com/amacneil/dbmate) |
 | Data generation | Python, standard library only, fixed random seed |
 | Local infrastructure | Docker, Docker Compose |
@@ -93,15 +94,48 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
+Lint the API contract (from `docs/`, so `docs/redocly.yaml` is used):
+
+```powershell
+cd docs; npx --yes @redocly/cli@1.34.5 lint openapi.yaml
+```
+
+To browse it: `npx --yes @redocly/cli@1.34.5 preview-docs docs/openapi.yaml`.
+
 ## HTTP endpoints (so far)
+
+The contract is [docs/openapi.yaml](docs/openapi.yaml): it is the source of truth for parameters, rules and response shapes.
 
 | Method | Path | Response |
 |---|---|---|
 | GET | `/health` | `200 {"status":"ok"}`, or `503` with error code `UNAVAILABLE` when the database is unreachable |
-| GET | `/api/cars` | Placeholder `{"data": [], "pagination": {...}}`; real search arrives in VIS-26 |
+| GET | `/api/cars` | Search active cars in a city: `{"data": [Car], "pagination": {limit, offset, total}}` |
+| GET | `/api/cars/{car_id}` | One `Car`, or `404 NOT_FOUND` |
 | GET | `/` | Placeholder search page; real pages arrive in VIS-27 |
 
-**Errors** use one shape everywhere under `/api/`: `{"error": {"code", "message"}}` with codes `VALIDATION_ERROR` 400, `NOT_FOUND` 404, `METHOD_NOT_ALLOWED` 405, `CONFLICT` 409, `INTERNAL` 500, `UNAVAILABLE` 503. Other paths get an HTML error page. Unexpected errors return a generic message; the details go to the log only.
+### Car search
+
+| Query parameter | Required | Rule |
+|---|---|---|
+| `city` | yes | `NYC`, `LAX`, `SFO`, `MIA` or `CHI` |
+| `pickup_date`, `return_date` | no | `YYYY-MM-DD`, both or neither, inside 2027-03-01 → 2027-05-31, return after pickup, 1–30 days |
+| `category` | no | `ECONOMY`, `COMPACT`, `MIDSIZE`, `SUV`, `MINIVAN` or `LUXURY` |
+| `sort` | no | `price` (default, cheapest first) or `seats` (most first) |
+| `limit` / `offset` | no | 1–100 (default 20) / ≥ 0 (default 0) |
+
+- **With dates**, only cars free for the whole period `[pickup_date, return_date)` are returned (no overlapping `CONFIRMED` reservation; same rule as `validate.sql`), and each car also has `available`, `days` and `total_price_usd`. Without dates, those fields are absent.
+- `GET /api/cars/{car_id}` takes the same optional dates and then says whether that car is `available` (inactive cars exist but are never available).
+- Money is `NUMERIC` in the database and `Decimal` in Python, sent as JSON numbers (`39.99`).
+- Unknown query parameters are ignored; a repeated one (`?city=LAX&city=NYC`) is a 400.
+
+```powershell
+curl.exe "http://localhost:3002/api/cars?city=LAX&pickup_date=2027-03-15&return_date=2027-03-20&limit=2"
+```
+```powershell
+curl.exe "http://localhost:3002/api/cars/CAR-1010?pickup_date=2027-03-15&return_date=2027-03-20"
+```
+
+**Errors** use one shape everywhere under `/api/`: `{"error": {"code", "message", "details?"}}` with codes `VALIDATION_ERROR` 400, `NOT_FOUND` 404, `METHOD_NOT_ALLOWED` 405, `CONFLICT` 409, `INTERNAL` 500, `UNAVAILABLE` 503. Validation errors list every bad field in `details` (`[{"field": "city", "issue": "..."}]`). A database that is unreachable, restarting or too slow (`statement_timeout`) gives 503 on every route. Other paths get an HTML error page. Unexpected errors return a generic message; the details go to the log only.
 
 **Logging:** one line per request (`GET /api/cars 200 0.4ms`); 4xx are logged as warnings, crashes with the full traceback. Request bodies are never logged.
 
@@ -112,13 +146,20 @@ app/
 ├── __init__.py          # create_app(): load .env, validate config, wire everything
 ├── config.py            # settings read from the environment
 ├── db.py                # engine (pool, statement timeout) + one session per request
-├── errors.py            # JSON / HTML error responses with contract codes
+├── errors.py            # JSON / HTML error responses with contract codes (400 details, 503 on DB outage)
+├── json_provider.py     # Decimal -> JSON number
 ├── request_logging.py   # one log line per request
+├── validation.py        # query-string rules (Pydantic), no Flask inside
+├── services/
+│   └── cars.py          # search / details SQL (availability with NOT EXISTS), no Flask inside
 ├── blueprints/
 │   ├── health.py        # GET /health
-│   ├── api/cars.py      # /api/* (JSON)
+│   ├── api/cars.py      # GET /api/cars, /api/cars/{car_id} (thin routes)
 │   └── web/cars.py      # HTML pages
 └── templates/           # base.html layout, search.html, error.html
+docs/
+├── openapi.yaml         # API contract (source of truth)
+└── redocly.yaml         # lint rules for the contract
 db/
 ├── migrations/          # dbmate SQL migrations
 └── seed/                # generate.py (synthetic data), validate.sql (invariants)

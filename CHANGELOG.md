@@ -14,3 +14,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Blueprints: `health` (`GET /health`, 200 or 503 `UNAVAILABLE`), `api` under `/api` (placeholder `GET /api/cars`) and `web` (placeholder search page). Jinja layout `base.html` with `search.html` and `error.html` (VIS-25).
 - App-wide error handling: `/api/*` errors use `{"error":{code,message}}` with contract codes (`VALIDATION_ERROR`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `CONFLICT`, `INTERNAL`, `UNAVAILABLE`); other paths get an HTML error page; unexpected errors return a generic message and are logged with a traceback (VIS-25).
 - Request logging: one line per request (method, path, status, duration in ms) at `LOG_LEVEL`; 4xx logged as warnings; request bodies are never logged (VIS-25).
+- OpenAPI 3.1 contract `docs/openapi.yaml` for `/health`, `GET /api/cars` and `GET /api/cars/{car_id}`, linted with Redocly (`docs/redocly.yaml`) (VIS-26).
+- Query validation with Pydantic (`app/validation.py`): city/category/sort enums, limit/offset bounds, `car_id` pattern, strict `YYYY-MM-DD` dates, both-or-neither dates inside 2027-03-01 → 2027-05-31, 1–30 days; repeated parameters rejected. Errors return 400 `VALIDATION_ERROR` with `details: [{field, issue}]` (VIS-26).
+- `GET /api/cars`: active cars in a city, optional category, sorted by price or seats with a stable tie-breaker, paginated with an exact `total`. With dates, only cars with no overlapping `CONFIRMED` reservation (`NOT EXISTS` + `daterange &&`), plus `available`, `days` and `total_price_usd` (VIS-26).
+- `GET /api/cars/{car_id}`: one car, 404 if unknown; with dates, whether it is available and the total price (VIS-26).
+- Database outages (`OperationalError`: unreachable, restarting, `statement_timeout`) return 503 `UNAVAILABLE` on every route (VIS-26).
+
+### Changed
+- Money (`Decimal`) is serialized as a JSON number instead of a string, app-wide (`app/json_provider.py`) (VIS-26).
+- Error responses may include `details` (VIS-26).

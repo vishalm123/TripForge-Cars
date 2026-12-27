@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}{{ car.model }}{% endblock %}
+
+{% block content %}
+    <p><a href="{{ url_for('web.index', city=car.city, pickup_date=query.pickup_date, return_date=query.return_date) }}">More cars in {{ car.city_name }}</a></p>
+    <h1>{{ car.model }}</h1>
+    <dl>
+        <dt>Company</dt>
+        <dd>{{ car.company }}</dd>
+        <dt>City</dt>
+        <dd>{{ car.city_name }}</dd>
+        <dt>Category</dt>
+        <dd>{{ car.category }}</dd>
+        <dt>Seats</dt>
+        <dd>{{ car.seats }}</dd>
+        <dt>Transmission</dt>
+        <dd>{{ car.transmission }}</dd>
+        <dt>Per day</dt>
+        <dd>{{ "$%.2f"|format(car.daily_price_usd) }}</dd>
+    </dl>
+    {% if query.has_dates %}
+        <h2>{{ query.pickup_date }} to {{ query.return_date }}</h2>
+        {% if car.available %}
+            <p>Available: {{ car.days }} day{{ "" if car.days == 1 else "s" }}, {{ "$%.2f"|format(car.total_price_usd) }} total</p>
+        {% else %}
+            <p>Not available for these dates.</p>
+        {% endif %}
+    {% endif %}
+{% endblock %}

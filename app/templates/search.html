@@ -60,7 +60,7 @@
             <tbody>
                 {% for car in cars %}
                     <tr>
-                        <td>{{car.model}}</td>
+                        <td><a href="{{ url_for('web.details', car_id=car.car_id, pickup_date=query.pickup_date, return_date=query.return_date) }}">{{ car.model }}</a></td>
                         <td>{{car.company}}</td>
                         <td>{{car.category}}</td>
                         <td>{{car.seats}}</td>

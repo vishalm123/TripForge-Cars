@@ -1,14 +1,15 @@
 from typing import get_args
 
-from flask import Blueprint, render_template, request, url_for
+from flask import Blueprint, abort, render_template, request, url_for
 from werkzeug.datastructures import MultiDict
 
 from ...db import get_session
-from ...services.cars import list_cities, search_cars
+from ...services.cars import get_car, list_cities, search_cars
 from ...validation import (
     CarSearchQuery,
     Category,
     RequestValidationError,
+    parse_details_args,
     parse_search_args,
 )
 
@@ -21,7 +22,7 @@ CATEGORIES = get_args(Category)
 
 @web.route("/")
 def index():
-    args = MultiDict((k, v) for k, v in request.args.items(multi=True) if v)
+    args = _filled_args()
     cities = list_cities(get_session())
     if request.args.get("city"):
         try:
@@ -44,6 +45,20 @@ def index():
         )
     else:
         return render_template("search.html", cities=cities, categories=CATEGORIES)
+
+
+@web.get("/cars/<car_id>")
+def details(car_id: str):
+    query = parse_details_args(car_id, _filled_args())
+    car = get_car(get_session(), query)
+    if car is None:
+        abort(404, description=f"Car {car_id} not found")
+    return render_template("detail.html", car=car, query=query)
+
+
+def _filled_args() -> MultiDict[str, str]:
+    """The query string without blank values: HTML forms send empty fields too."""
+    return MultiDict((k, v) for k, v in request.args.items(multi=True) if v)
 
 
 def _paging(args: MultiDict[str, str], query: CarSearchQuery, total: int) -> dict:

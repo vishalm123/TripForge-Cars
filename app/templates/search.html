@@ -12,6 +12,18 @@
             <option value="{{ city.city_code }}"{% if city.city_code == request.args.get("city") %} selected{% endif %}>{{ city.city_name }}</option>
             {% endfor %}
         </select>
+        <label for="category">Category</label>
+        <select id="category" name="category">
+            <option value="">Any</option>
+            {% for category in categories %}
+            <option value="{{ category }}"{% if category == request.args.get("category") %} selected{% endif %}>{{ category|capitalize if category != "SUV" else category }}</option>
+            {% endfor %}
+        </select>
+        <label for="sort">Sort by</label>
+        <select id="sort" name="sort">
+            <option value="price">Lowest price</option>
+            <option value="seats"{% if request.args.get("sort") == "seats" %} selected{% endif %}>Most seats</option>
+        </select>
         <button type="submit">Search</button>
     </form>
     {% if cars is defined %}

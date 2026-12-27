@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read # the jobs only read the code
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    services:
+      postgres:
+        image: postgres:17.6-alpine # same version as docker-compose.dev.yml
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      # tests/conftest.py creates this database and applies db/migrations to it.
+      TEST_DATABASE_URL: postgresql+psycopg://ci:ci@localhost:5432/tripforge_cars_test
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Also installs Python: uv reads the version from .python-version.
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.13.15" # same as the Dockerfile
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Check formatting
+        run: uv run ruff format --check .
+
+      - name: Lint OpenAPI contract
+        run: npx --yes @redocly/cli@1.34.5 lint docs/openapi.yaml --config docs/redocly.yaml
+
+      - name: Test
+        run: uv run pytest
+
+  # A build alone doesn't prove the image works, so this also starts it.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    services:
+      postgres:
+        image: postgres:17.6-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build image
+        run: docker build -t rentmock:ci .
+
+      # /health answers 200 only when gunicorn, the app and the database connection all work.
+      - name: Start container and check /health
+        run: |
+          docker run -d --name smoke --network host \
+            -e SECRET_KEY=ci-only \
+            -e DATABASE_URL=postgresql+psycopg://ci:ci@localhost:5432/ci \
+            rentmock:ci
+
+          for _ in $(seq 15); do
+            if curl --fail --silent http://localhost:3002/health; then
+              exit 0
+            fi
+            sleep 1
+          done
+
+          echo "The container never became healthy. Its logs:"
+          docker logs smoke
+          exit 1

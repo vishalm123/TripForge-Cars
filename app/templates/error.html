@@ -2,8 +2,10 @@
 
 {% block title %}Error {{ status }}{% endblock %}
 
+{% block hero %}
+    <h1>{{ message }}</h1>
+{% endblock %}
+
 {% block content %}
-    <h1>{{ status }}</h1>
-    <p>{{ message }}</p>
-    <p><a href="{{ url_for('web.index') }}">Back to search</a></p>
+    <p>Error {{ status }}. <a href="{{ url_for('web.index') }}">Back to search</a></p>
 {% endblock %}

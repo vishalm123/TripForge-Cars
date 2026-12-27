@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "macros.html" import date_fields, money, nice, period %}
+
+{% block title %}{{ car.model }}{% endblock %}
+
+{% block hero %}
+    <p><a href="{{ url_for('web.index', city=car.city, pickup_date=query.pickup_date, return_date=query.return_date) }}">More cars in {{ car.city_name }}</a></p>
+    <h1>{{ car.model }}</h1>
+{% endblock %}
+
+{% block content %}
+    <div class="car">
+        <section class="booking" aria-label="Price and dates">
+            <p class="rate"><strong>{{ money(car.daily_price_usd) }}</strong> per day</p>
+            {% if query.has_dates and car.available %}
+            <p class="status yes">Available {{ period(query) }}</p>
+            <p class="sum"><span>{{ car.days }} day{{ "" if car.days == 1 else "s" }} total</span> <strong>{{ money(car.total_price_usd) }}</strong></p>
+            {% elif query.has_dates %}
+            <p class="status no">Not available {{ period(query) }}</p>
+            {% endif %}
+            <form class="dates" method="get">
+                {{ date_fields(request.args, errors) }}
+                <button type="submit">Check dates</button>
+            </form>
+        </section>
+        <dl>
+            <dt>Company</dt>
+            <dd>{{ car.company }}</dd>
+            <dt>City</dt>
+            <dd>{{ car.city_name }}</dd>
+            <dt>Category</dt>
+            <dd>{{ nice(car.category) }}</dd>
+            <dt>Seats</dt>
+            <dd>{{ car.seats }}</dd>
+            <dt>Transmission</dt>
+            <dd>{{ nice(car.transmission) }}</dd>
+        </dl>
+    </div>
+{% endblock %}

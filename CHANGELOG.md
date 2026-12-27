@@ -19,6 +19,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `GET /api/cars`: active cars in a city, optional category, sorted by price or seats with a stable tie-breaker, paginated with an exact `total`. With dates, only cars with no overlapping `CONFIRMED` reservation (`NOT EXISTS` + `daterange &&`), plus `available`, `days` and `total_price_usd` (VIS-26).
 - `GET /api/cars/{car_id}`: one car, 404 if unknown; with dates, whether it is available and the total price (VIS-26).
 - Database outages (`OperationalError`: unreachable, restarting, `statement_timeout`) return 503 `UNAVAILABLE` on every route (VIS-26).
+- Search page `/`: city list from the `locations` table, dates, category and sort; results table with the total price when dates are given; Previous / Next paging that keeps the filters (VIS-27).
+- Car details page `/cars/{car_id}`, linked from the results, with a date form that shows availability and the total price; unknown cars get the 404 page (VIS-27).
+- Friendly validation messages beside each form field on both pages (status 400); the API's error wording is unchanged (VIS-27).
+- Responsive styling for all pages, including the error page (`app/static/style.css`): one stylesheet, system fonts, no JavaScript (VIS-27).
 
 ### Changed
 - Money (`Decimal`) is serialized as a JSON number instead of a string, app-wide (`app/json_provider.py`) (VIS-26).

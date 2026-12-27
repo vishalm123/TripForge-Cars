@@ -1,0 +1,454 @@
+/* RentMock. Dark booking band on top, light results below.
+   System fonts only and no scripts, so there is nothing slow to download. */
+
+:root {
+    --dark: #15181e;
+    --field: #0d0e12;
+    --on-dark: #efeff1;
+    --on-dark-soft: #d5d7db;
+    --field-line: #8a909c;
+    --ink: #000;
+    --text: #3b3d45;
+    --muted: #656a76;
+    --line: rgb(178 182 189 / 0.4);
+    --action: #1060ff;
+    --action-hover: #0c4fd6;
+    --link: #2264d6;
+    --focus: #2b89ff;
+    --error: #731e25;
+    --error-on-dark: #ffb3b8;
+    --shadow: rgb(97 104 117 / 0.05) 0 1px 1px, rgb(97 104 117 / 0.05) 0 2px 2px;
+    --side: max(24px, calc((100% - 1150px) / 2)); /* centres content at 1150px */
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    color: var(--text);
+    background: #fff;
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+h1,
+h2 {
+    font-kerning: normal;
+    line-height: 1.18;
+    text-wrap: balance;
+}
+
+a {
+    color: var(--link);
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 1px;
+}
+
+/* Top bar and booking band */
+header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 24px;
+    padding: 12px var(--side);
+    color: var(--on-dark-soft);
+    background: var(--dark);
+    font-size: 14px;
+}
+
+header a {
+    color: #fff;
+    font-size: 19px;
+    font-weight: 700;
+}
+
+header p {
+    margin: 0;
+    line-height: 1.3;
+}
+
+.hero {
+    margin-top: -1px; /* overlaps the header: no white hairline on scaled displays */
+    padding: 12px var(--side) 24px;
+    color: var(--on-dark-soft);
+    background: var(--dark);
+}
+
+.hero h1 {
+    margin: 0 0 16px;
+    color: #fff;
+    font-size: 26px;
+    font-weight: 700;
+}
+
+.hero h1.big {
+    margin: 40px 0 24px;
+    font-size: 52px;
+    font-weight: 600;
+}
+
+.hero:has(.big) {
+    padding-bottom: 64px;
+}
+
+.hero > p {
+    margin: 0 0 4px;
+}
+
+.hero > p a {
+    color: var(--on-dark);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.content {
+    padding: 24px var(--side) 64px;
+}
+
+/* Forms */
+.search {
+    display: grid;
+    grid-template-columns: 1.2fr repeat(4, minmax(0, 1fr)) auto;
+    gap: 12px;
+    align-items: start;
+}
+
+.field label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+}
+
+.field select,
+.field input {
+    width: 100%;
+    height: 46px;
+    padding: 0 11px;
+    border: 1px solid var(--field-line);
+    border-radius: 5px;
+    font: inherit;
+}
+
+.search :is(select, input) {
+    color: var(--on-dark);
+    background: var(--field);
+    color-scheme: dark; /* light calendar icon and dropdown list */
+}
+
+.dates input {
+    color: var(--ink);
+    background: #fff;
+}
+
+.field-error {
+    margin: 4px 0 0;
+    color: var(--error);
+    font-size: 14px;
+    line-height: 1.35;
+}
+
+.hero .field-error,
+.hero .alert {
+    color: var(--error-on-dark);
+}
+
+.field:has(.field-error) :is(select, input) {
+    border: 2px solid currentColor;
+    border-color: var(--error);
+}
+
+.hero .field:has(.field-error) :is(select, input) {
+    border-color: var(--error-on-dark);
+}
+
+.hero .alert {
+    margin: 0 0 12px;
+}
+
+button {
+    height: 46px;
+    padding: 0 20px;
+    color: #fff;
+    background: var(--action);
+    border: 0;
+    border-radius: 5px;
+    box-shadow: var(--shadow);
+    font: inherit;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+button:hover {
+    background: var(--action-hover);
+}
+
+.search button {
+    margin-top: 24px; /* lines up with the inputs, below their labels */
+}
+
+/* Results */
+.content h2 {
+    margin: 0 0 8px;
+    color: var(--ink);
+    font-size: 19px;
+    font-weight: 700;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th {
+    padding: 8px 12px;
+    color: var(--muted);
+    border-bottom: 1px solid var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 1.3px;
+    text-align: left;
+    text-transform: uppercase;
+}
+
+td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line);
+}
+
+th:first-child,
+td:first-child {
+    padding-left: 0;
+}
+
+th:last-child,
+td:last-child {
+    padding-right: 0;
+}
+
+tbody tr:hover {
+    background: #f1f2f3;
+}
+
+.num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.model {
+    font-weight: 600;
+}
+
+.total {
+    color: var(--ink);
+    font-weight: 700;
+}
+
+.unit {
+    display: none; /* the column headings say it; shown on phones */
+}
+
+.paging {
+    display: flex;
+    gap: 20px;
+    margin-top: 20px;
+}
+
+/* Car page: facts on the left, booking card on the right */
+.car {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 400px;
+    gap: 48px;
+    align-items: start;
+}
+
+.booking {
+    grid-column: 2;
+    padding: 20px 24px 24px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    box-shadow: var(--shadow);
+}
+
+.car dl {
+    grid-column: 1;
+    grid-row: 1;
+}
+
+.booking p {
+    margin: 0;
+}
+
+.rate strong {
+    color: var(--ink);
+    font-size: 34px;
+    line-height: 1.18;
+}
+
+.booking .status {
+    margin-top: 8px;
+    font-weight: 600;
+}
+
+.status.yes {
+    color: var(--ink);
+}
+
+.status.no {
+    color: var(--error);
+}
+
+.sum {
+    display: flex;
+    justify-content: space-between;
+    color: var(--ink);
+}
+
+.dates {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    align-items: start;
+    margin-top: 16px;
+}
+
+.dates button {
+    grid-column: 1 / -1;
+}
+
+dl {
+    display: grid;
+    grid-template-columns: 140px 1fr;
+    margin: 0;
+}
+
+dt,
+dd {
+    margin: 0;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+dt {
+    color: var(--muted);
+}
+
+dd {
+    color: var(--ink);
+}
+
+@media (max-width: 992px) {
+    .search {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .car {
+        grid-template-columns: minmax(0, 1fr) 340px;
+        gap: 32px;
+    }
+}
+
+/* Phones: paired fields keep the button on the first screen,
+   and each table row becomes a small two-column block. */
+@media (max-width: 720px) {
+    :root {
+        --side: 16px;
+    }
+
+    header {
+        gap: 16px;
+        font-size: 13px;
+    }
+
+    .hero h1.big {
+        margin: 16px 0;
+        font-size: 34px;
+    }
+
+    .hero:has(.big) {
+        padding-bottom: 32px;
+    }
+
+    .search {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .search .city,
+    .search button {
+        grid-column: 1 / -1;
+    }
+
+    .search button {
+        margin-top: 4px;
+    }
+
+    .car {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 24px;
+    }
+
+    .booking,
+    .car dl {
+        grid-column: 1;
+        grid-row: auto;
+    }
+
+    .booking {
+        padding: 16px;
+    }
+
+    thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    table,
+    tbody {
+        display: block;
+    }
+
+    tbody tr {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 0 16px;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--line);
+    }
+
+    tbody td {
+        padding: 0;
+        border: 0;
+    }
+
+    tbody td:nth-child(even) {
+        text-align: right;
+    }
+
+    tbody td:nth-child(odd) {
+        text-align: left;
+    }
+
+    .total {
+        grid-column: 1 / -1;
+    }
+
+    .unit {
+        display: inline;
+    }
+}

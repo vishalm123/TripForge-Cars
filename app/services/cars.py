@@ -60,6 +60,14 @@ _ORDER_BY = {
 _CENT = Decimal("0.01")
 
 
+def list_cities(session: Session) -> list[dict[str, Any]]:
+    """Every city in the locations table, for the search form's dropdown."""
+    rows = session.execute(
+        text("SELECT city_code, city_name FROM locations ORDER BY city_name")
+    ).mappings()
+    return [dict(row) for row in rows]
+
+
 def search_cars(
     session: Session, query: CarSearchQuery
 ) -> tuple[list[dict[str, Any]], int]:

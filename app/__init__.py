@@ -9,6 +9,7 @@ from app.json_provider import ContractJSONProvider
 from app.request_logging import init_request_logging
 
 from .blueprints.api.cars import api
+from .blueprints.api.reservations import reservations_api
 from .blueprints.health import health_bp
 from .blueprints.web.cars import web
 
@@ -54,5 +55,6 @@ def create_app(test_config=None):
     app.register_blueprint(health_bp)
     app.register_blueprint(web)
     app.register_blueprint(api, url_prefix="/api")
+    app.register_blueprint(reservations_api, url_prefix="/api")
 
     return app

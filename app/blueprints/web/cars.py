@@ -1,10 +1,16 @@
 from typing import get_args
 
-from flask import Blueprint, abort, render_template, request, url_for
+from flask import Blueprint, abort, redirect, render_template, request, url_for
 from werkzeug.datastructures import MultiDict
 
 from ...db import get_session
 from ...services.cars import get_car, list_cities, search_cars
+from ...services.reservations import (
+    CarNotAvailable,
+    CarNotFound,
+    create_reservation,
+    get_reservation,
+)
 from ...validation import (
     MAX_RENTAL_DAYS,
     WINDOW_END,
@@ -13,6 +19,8 @@ from ...validation import (
     Category,
     RequestValidationError,
     parse_details_args,
+    parse_reservation,
+    parse_reservation_id,
     parse_search_args,
 )
 
@@ -41,6 +49,7 @@ _FRIENDLY_FIELDS = {
     "return_date": "Please choose a valid return date.",
     "category": "Please choose a category from the list.",
     "sort": "Please choose a sort order from the list.",
+    "driver_name": "Please enter the driver's name (up to 100 characters).",
 }
 
 
@@ -73,19 +82,69 @@ def index():
 
 @web.get("/cars/<car_id>")
 def details(car_id: str):
-    errors = None
+    return _car_page(car_id, _filled_args())
+
+
+@web.post("/cars/<car_id>/reserve")
+def reserve(car_id: str):
+    fields = ("pickup_date", "return_date", "driver_name")
+    form = MultiDict((name, request.form.get(name, "")) for name in fields)
     try:
-        query = parse_details_args(car_id, _filled_args())
+        body = parse_reservation({**form.to_dict(), "car_id": car_id})
+        reservation = create_reservation(get_session(), body)
+    except RequestValidationError as e:
+        return _car_page(car_id, form, errors=_form_errors(e))
+    except CarNotFound as e:
+        abort(404, description=str(e))
+    except CarNotAvailable:
+        # Someone else booked it after this visitor opened the page.
+        return _car_page(car_id, form, taken=True)
+
+    # Redirect instead of rendering here: refreshing the confirmation page
+    # then repeats a harmless GET, not the booking.
+    reservation_id = reservation["reservation_id"]
+    return redirect(url_for("web.confirmation", reservation_id=reservation_id), 303)
+
+
+@web.get("/reservations/<reservation_id>")
+def confirmation(reservation_id: str):
+    reservation_id = parse_reservation_id(reservation_id)
+    reservation = get_reservation(get_session(), reservation_id)
+    if reservation is None:
+        abort(404, description=f"Reservation {reservation_id} not found")
+    # The reservation only holds the car's ID; the page also shows its name.
+    car_query = parse_details_args(reservation["car_id"], MultiDict())
+    car = get_car(get_session(), car_query)
+    return render_template("reserve.html", reservation=reservation, car=car)
+
+
+def _car_page(
+    car_id: str,
+    form: MultiDict[str, str],
+    errors: dict[str, str] | None = None,
+    taken: bool = False,
+):
+    """The car page, for looking at a car and for a booking that didn't work.
+
+    `form` holds what the visitor typed, so the fields keep their values.
+    """
+    dates = MultiDict(
+        (name, form[name]) for name in ("pickup_date", "return_date") if form.get(name)
+    )
+    try:
+        query = parse_details_args(car_id, dates)
     except RequestValidationError as e:
         # Bad dates: still show the car, with each message beside its field.
         # (A bad car_id fails again here and gets the normal 400 page.)
         query = parse_details_args(car_id, MultiDict())
-        errors = _form_errors(e)
+        errors = {**_form_errors(e), **(errors or {})}
     car = get_car(get_session(), query)
     if car is None:
         abort(404, description=f"Car {car_id} not found")
-    page = render_template("detail.html", car=car, query=query, errors=errors)
-    return page, 400 if errors else 200
+    page = render_template(
+        "detail.html", car=car, query=query, form=form, errors=errors, taken=taken
+    )
+    return page, 409 if taken else 400 if errors else 200
 
 
 def _form_errors(error: RequestValidationError) -> dict[str, str]:

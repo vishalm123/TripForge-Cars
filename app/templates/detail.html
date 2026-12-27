@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import date_fields, money, nice, period %}
+{% from "macros.html" import date_fields, field_error, money, nice, period %}
 
 {% block title %}{{ car.model }}{% endblock %}
 
@@ -17,10 +17,24 @@
             <p class="sum"><span>{{ car.days }} day{{ "" if car.days == 1 else "s" }} total</span> <strong>{{ money(car.total_price_usd) }}</strong></p>
             {% elif query.has_dates %}
             <p class="status no">Not available {{ period(query) }}</p>
+            {% if taken %}<p role="alert">Sorry, this car was just booked or taken out of service. Please try other dates.</p>{% endif %}
             {% endif %}
-            <form class="dates" method="get">
-                {{ date_fields(request.args, errors) }}
-                <button type="submit">Check dates</button>
+            {% set can_reserve = query.has_dates and car.available %}
+            {% if can_reserve %}
+            <form class="reserve" method="post" action="{{ url_for('web.reserve', car_id=car.car_id) }}">
+                <input type="hidden" name="pickup_date" value="{{ query.pickup_date }}">
+                <input type="hidden" name="return_date" value="{{ query.return_date }}">
+                <div class="field">
+                    <label for="driver_name">Driver name</label>
+                    <input type="text" name="driver_name" id="driver_name" maxlength="100" autocomplete="name" required value="{{ form.get('driver_name', '') }}">
+                    {{ field_error(errors, "driver_name") }}
+                </div>
+                <button type="submit">Reserve</button>
+            </form>
+            {% endif %}
+            <form class="dates" method="get" action="{{ url_for('web.details', car_id=car.car_id) }}">
+                {{ date_fields(form, errors) }}
+                <button type="submit"{% if can_reserve %} class="secondary"{% endif %}>{{ "Change dates" if can_reserve else "Check dates" }}</button>
             </form>
         </section>
         <dl>

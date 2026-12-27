@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "macros.html" import money, period %}
+
+{% set confirmed = reservation.status == "CONFIRMED" %}
+
+{% block title %}Reservation {{ reservation.reservation_id }}{% endblock %}
+
+{% block hero %}
+    <p>Reservation {{ reservation.reservation_id }}</p>
+    <h1>{{ "Your car is reserved" if confirmed else "This reservation was cancelled" }}</h1>
+{% endblock %}
+
+{% block content %}
+    <dl class="confirmation">
+        <dt>Car</dt>
+        <dd><a href="{{ url_for('web.details', car_id=car.car_id) }}">{{ car.model }}</a>, {{ car.company }}</dd>
+        <dt>City</dt>
+        <dd>{{ car.city_name }}</dd>
+        <dt>Dates</dt>
+        <dd>{{ period(reservation) }} ({{ reservation.days }} day{{ "" if reservation.days == 1 else "s" }})</dd>
+        <dt>Driver</dt>
+        <dd>{{ reservation.driver_name }}</dd>
+        <dt>Total</dt>
+        <dd class="total">{{ money(reservation.total_price_usd) }}</dd>
+    </dl>
+    <p><a href="{{ url_for('web.index') }}">Search for another car</a></p>
+{% endblock %}

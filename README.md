@@ -1,6 +1,6 @@
 # RentMock: tripforge-cars
 
-**Synthetic rental-car search and simulated reservation service** for TripForge, a collaborative AI travel planner. It provides a REST API and server-rendered pages (Flask + Jinja) on its own PostgreSQL database. Search and car details work today; reservations are next.
+**Synthetic rental-car search and simulated reservation service** for TripForge, a collaborative AI travel planner. It provides a REST API and server-rendered pages (Flask + Jinja) on its own PostgreSQL database. You can search cars, see details and make simulated reservations, through the API or the web pages.
 
 > ⚠️ **Everything here is synthetic.** Companies, cars, prices and reservations are generated test data. Nothing is real, rentable or connected to any rental company.
 
@@ -15,7 +15,7 @@
 | Flask app factory, config, SQLAlchemy, blueprints, `GET /health`, error handling, request logging | ✅ Done (VIS-25) |
 | `GET /api/cars`, `GET /api/cars/{id}` with date-aware availability, OpenAPI contract | ✅ Done (VIS-26) |
 | Jinja pages: search and car details | ✅ Done (VIS-27) |
-| `POST /api/reservations`, `GET /api/reservations/{id}` (409 on overlap), reserve page | ⬜ VIS-28 |
+| `POST /api/reservations`, `GET /api/reservations/{id}` (409 on overlap), reserve form and confirmation page | ✅ Done (VIS-28) |
 | pytest suite, Dockerfile (gunicorn), CI with ruff | ⬜ VIS-29 |
 
 ## Part of TripForge
@@ -102,7 +102,7 @@ cd docs; npx --yes @redocly/cli@1.34.5 lint openapi.yaml
 
 To browse it: `npx --yes @redocly/cli@1.34.5 preview-docs docs/openapi.yaml`.
 
-## HTTP endpoints (so far)
+## HTTP endpoints
 
 The contract is [docs/openapi.yaml](docs/openapi.yaml): it is the source of truth for parameters, rules and response shapes.
 
@@ -111,8 +111,12 @@ The contract is [docs/openapi.yaml](docs/openapi.yaml): it is the source of trut
 | GET | `/health` | `200 {"status":"ok"}`, or `503` with error code `UNAVAILABLE` when the database is unreachable |
 | GET | `/api/cars` | Search active cars in a city: `{"data": [Car], "pagination": {limit, offset, total}}` |
 | GET | `/api/cars/{car_id}` | One `Car`, or `404 NOT_FOUND` |
+| POST | `/api/reservations` | Reserve a car: `201` with the `Reservation` and a `Location` header, or `409 CONFLICT` when the car is not available |
+| GET | `/api/reservations/{reservation_id}` | One `Reservation`, or `404 NOT_FOUND` |
 | GET | `/` | HTML search page |
-| GET | `/cars/{car_id}` | HTML car details page |
+| GET | `/cars/{car_id}` | HTML car details page with the reserve form |
+| POST | `/cars/{car_id}/reserve` | Handles the reserve form, then redirects (`303`) to the confirmation page |
+| GET | `/reservations/{reservation_id}` | HTML confirmation page |
 
 ### Car search
 
@@ -136,15 +140,37 @@ curl.exe "http://localhost:3002/api/cars?city=LAX&pickup_date=2027-03-15&return_
 curl.exe "http://localhost:3002/api/cars/CAR-1010?pickup_date=2027-03-15&return_date=2027-03-20"
 ```
 
+### Reservations
+
+`POST /api/reservations` takes a JSON body. All four fields are required, and unknown fields are rejected:
+
+| Field | Rule |
+|---|---|
+| `car_id` | Like `CAR-1296` |
+| `pickup_date`, `return_date` | Same date rules as the search |
+| `driver_name` | 1–100 characters after trimming spaces, no control characters |
+
+- The server calculates `total_price_usd` (days × daily price); clients never send a price.
+- An unknown car is a `404`. A car that is already booked for any of those days, or is inactive, is a `409`.
+- **Simultaneous requests:** the code does not check availability first. It locks the car's row, inserts, and lets the exclusion constraint reject an overlap (see [Data model](#data-model)). The lock makes bookings of the same car wait their turn, so the losers get a clear `409` instead of a deadlock or timeout.
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://localhost:3002/api/reservations -ContentType "application/json" -Body '{"car_id":"CAR-1296","pickup_date":"2027-04-10","return_date":"2027-04-13","driver_name":"Avery Testwell"}'
+```
+
+There is no login: anyone who knows a reservation ID can read it, and the web form has no CSRF protection. That is acceptable only because all data is synthetic.
+
 ### Web pages
 
 | Page | What it does |
 |---|---|
 | `/` | Search form: city, dates, category, sort. Results show 20 cars per page with Previous / Next links that keep the filters. With dates, only free cars are listed, with the total price. |
-| `/cars/{car_id}` | The car's facts and daily price. Choose dates there to see whether it is free and the total. |
+| `/cars/{car_id}` | The car's facts and daily price. Choose dates there to see whether it is free and the total. When it is free, enter a driver name and reserve it. |
+| `/reservations/{reservation_id}` | Confirmation: car, dates, driver and total. Refreshing it never books again. |
 
 - The pages take the same query parameters and use the same validation and services as the API, so both give the same results. One difference: blank form fields (`category=`) are dropped before validation, while the API rejects them.
 - Invalid input shows the form again (status 400) with a message beside the field, such as "Please choose a return date."
+- If someone else books the car first, the car page comes back (status 409) with a message asking for other dates.
 - One stylesheet, system fonts, no JavaScript.
 
 **Errors** use one shape everywhere under `/api/`: `{"error": {"code", "message", "details?"}}` with codes `VALIDATION_ERROR` 400, `NOT_FOUND` 404, `METHOD_NOT_ALLOWED` 405, `CONFLICT` 409, `INTERNAL` 500, `UNAVAILABLE` 503. Validation errors list every bad field in `details` (`[{"field": "city", "issue": "..."}]`). A database that is unreachable, restarting or too slow (`statement_timeout`) gives 503 on every route. Other paths get an HTML error page. Unexpected errors return a generic message; the details go to the log only.
@@ -159,16 +185,18 @@ app/
 ├── config.py            # settings read from the environment
 ├── db.py                # engine (pool, statement timeout) + one session per request
 ├── errors.py            # JSON / HTML error responses with contract codes (400 details, 503 on DB outage)
-├── json_provider.py     # Decimal -> JSON number
+├── json_provider.py     # Decimal -> JSON number, dates -> ISO format
 ├── request_logging.py   # one log line per request
-├── validation.py        # query-string rules (Pydantic), no Flask inside
+├── validation.py        # query-string and reservation body rules (Pydantic), no Flask inside
 ├── services/
-│   └── cars.py          # search / details / city list SQL (availability with NOT EXISTS), no Flask inside
+│   ├── cars.py          # search / details / city list SQL (availability with NOT EXISTS), no Flask inside
+│   └── reservations.py  # create (row lock, insert, 23P01 -> CarNotAvailable) and read, no Flask inside
 ├── blueprints/
 │   ├── health.py        # GET /health
 │   ├── api/cars.py      # GET /api/cars, /api/cars/{car_id} (thin routes)
-│   └── web/cars.py      # HTML pages: /, /cars/{car_id}; paging links, friendly error messages
-├── templates/           # base.html layout, search.html, detail.html, error.html, macros.html (shared helpers)
+│   ├── api/reservations.py  # POST /api/reservations, GET /api/reservations/{reservation_id}
+│   └── web/cars.py      # HTML pages: search, car details, reserve, confirmation; friendly error messages
+├── templates/           # base.html layout, search.html, detail.html, reserve.html, error.html, macros.html (shared helpers)
 └── static/style.css     # all styling
 docs/
 ├── openapi.yaml         # API contract (source of truth)

@@ -23,7 +23,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Car details page `/cars/{car_id}`, linked from the results, with a date form that shows availability and the total price; unknown cars get the 404 page (VIS-27).
 - Friendly validation messages beside each form field on both pages (status 400); the API's error wording is unchanged (VIS-27).
 - Responsive styling for all pages, including the error page (`app/static/style.css`): one stylesheet, system fonts, no JavaScript (VIS-27).
+- `POST /api/reservations`: reserves a car and returns 201 with a `Location` header; the server calculates the total. 404 for an unknown car, 409 `CONFLICT` when the car is inactive or already booked, 400 for an invalid body, including unknown fields (VIS-28).
+- `GET /api/reservations/{reservation_id}`: one reservation, 404 if unknown (VIS-28).
+- Safe simultaneous bookings: no availability check before the insert; the exclusion constraint rejects overlaps (SQLSTATE `23P01` becomes 409), and a row lock on the car avoids deadlocks. Checked by hand with 10 simultaneous requests for one car: exactly one succeeds (VIS-28).
+- Reserve form on the car page and confirmation page `/reservations/{reservation_id}`. The form redirects after saving, so a refresh does not book again (VIS-28).
 
 ### Changed
 - Money (`Decimal`) is serialized as a JSON number instead of a string, app-wide (`app/json_provider.py`) (VIS-26).
 - Error responses may include `details` (VIS-26).
+- Dates in JSON are `YYYY-MM-DD` and timestamps are UTC ISO 8601 (`2026-12-27T21:30:00.000Z`) instead of Flask's default HTTP date format, app-wide (`app/json_provider.py`) (VIS-28).

@@ -16,7 +16,7 @@
 | `GET /api/cars`, `GET /api/cars/{id}` with date-aware availability, OpenAPI contract | ✅ Done (VIS-26) |
 | Jinja pages: search and car details | ✅ Done (VIS-27) |
 | `POST /api/reservations`, `GET /api/reservations/{id}` (409 on overlap), reserve form and confirmation page | ✅ Done (VIS-28) |
-| pytest suite, Dockerfile (gunicorn), CI with ruff | ⬜ VIS-29 |
+| pytest suite, Dockerfile (gunicorn), CI on GitHub Actions | ✅ Done (VIS-29) |
 
 ## Part of TripForge
 
@@ -38,7 +38,9 @@ The planner's AI agent calls this service's **read-only search endpoints** throu
 | Validation / API contract | Pydantic 2, OpenAPI 3.1 (`docs/openapi.yaml`, linted with Redocly) |
 | Database | PostgreSQL 17 + `btree_gist`, migrations with [dbmate](https://github.com/amacneil/dbmate) |
 | Data generation | Python, standard library only, fixed random seed |
+| Production server | gunicorn, in a Docker image (`python:3.14-slim`) |
 | Local infrastructure | Docker, Docker Compose |
+| CI | GitHub Actions |
 
 ## Quick start (Windows PowerShell)
 
@@ -101,6 +103,41 @@ cd docs; npx --yes @redocly/cli@1.34.5 lint openapi.yaml
 ```
 
 To browse it: `npx --yes @redocly/cli@1.34.5 preview-docs docs/openapi.yaml`.
+
+### Test
+
+The dev Postgres must be running (step 2 above).
+
+```powershell
+uv run pytest
+```
+
+- Tests never touch the dev data. They use their own database: `DATABASE_URL` with `_test` added to the name, or `TEST_DATABASE_URL` if it is set. It is **dropped and rebuilt from `db/migrations` on every run**, so the name must end in `_test`.
+- Every test starts with the same four cars and two reservations (`SEED` in `tests/conftest.py`).
+- Covered: search and availability edges, validation, reservations through the API and the web form, and 10 simultaneous bookings of one car.
+
+### Run in Docker
+
+```powershell
+docker build -t rentmock:dev .
+```
+
+Inside a container, `localhost` is the container itself, so use `host.docker.internal` to reach the dev database. Put in your own password, and stop the local Flask server first (same port):
+
+```powershell
+docker run --rm -p 3002:3002 -e SECRET_KEY=dev-only -e DATABASE_URL="postgresql+psycopg://cars_svc:YOUR_PASSWORD@host.docker.internal:5434/tripforge_cars" rentmock:dev
+```
+
+The image runs gunicorn with 2 workers as a non-root user and contains no dev tools, tests or `.env`. It does not apply migrations.
+
+### CI
+
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`:
+
+| Job | Checks |
+|---|---|
+| `test` | ruff lint and format, OpenAPI lint, pytest against a temporary Postgres |
+| `docker` | Builds the image, starts it and waits for `/health` to return 200 |
 
 ## HTTP endpoints
 
@@ -204,6 +241,11 @@ docs/
 db/
 ├── migrations/          # dbmate SQL migrations
 └── seed/                # generate.py (synthetic data), validate.sql (invariants)
+tests/
+├── conftest.py          # fixtures: test database, app, client, session
+└── test_*.py            # health, search, reservations
+.github/workflows/ci.yml # lint, tests, Docker health check
+Dockerfile               # production image (gunicorn)
 ```
 
 ## Data model
@@ -274,6 +316,7 @@ Full list with comments: [.env.example](.env.example). Real environment variable
 | `SECRET_KEY` | yes | – | Flask session signing |
 | `DB_STATEMENT_TIMEOUT_MS` | no | `5000` | Postgres cancels queries that run longer |
 | `LOG_LEVEL` | no | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
+| `TEST_DATABASE_URL` | no | `DATABASE_URL` + `_test` | Tests only; this database is dropped on every run |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` / `POSTGRES_HOST_PORT` | for Docker | – / – / – / `5434` | Dev database container (`docker-compose.dev.yml`) |
 
 ## Changelog

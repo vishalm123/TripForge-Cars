@@ -27,8 +27,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `GET /api/reservations/{reservation_id}`: one reservation, 404 if unknown (VIS-28).
 - Safe simultaneous bookings: no availability check before the insert; the exclusion constraint rejects overlaps (SQLSTATE `23P01` becomes 409), and a row lock on the car avoids deadlocks. Checked by hand with 10 simultaneous requests for one car: exactly one succeeds (VIS-28).
 - Reserve form on the car page and confirmation page `/reservations/{reservation_id}`. The form redirects after saving, so a refresh does not book again (VIS-28).
+- pytest suite (47 cases) on a separate database that is rebuilt from the migrations on every run: health, search and availability edges, validation, reservations (API and web form), simultaneous bookings and the row lock (VIS-29).
+- `Dockerfile` (`python:3.14-slim`, gunicorn with 2 workers on port 3002, non-root user, no dev dependencies) and `.dockerignore` (VIS-29).
+- GitHub Actions CI: ruff, OpenAPI lint and pytest with a Postgres service; a second job builds the image, starts it and checks `/health` (VIS-29).
 
 ### Changed
 - Money (`Decimal`) is serialized as a JSON number instead of a string, app-wide (`app/json_provider.py`) (VIS-26).
 - Error responses may include `details` (VIS-26).
 - Dates in JSON are `YYYY-MM-DD` and timestamps are UTC ISO 8601 (`2026-12-27T21:30:00.000Z`) instead of Flask's default HTTP date format, app-wide (`app/json_provider.py`) (VIS-28).
+
+### Fixed
+- Migration `20261207000001`: restored the `NUMERIC` type, split by accident in a later commit. Databases created before that were not affected; new ones failed to migrate (VIS-29).

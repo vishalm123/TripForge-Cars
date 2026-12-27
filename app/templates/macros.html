@@ -8,7 +8,7 @@
 
 {# The message under a field when its value was rejected. #}
 {% macro field_error(errors, name) %}
-{% if errors and errors[name] %}<p class="field-error">{{ errors[name]|replace("_", " ") }}</p>{% endif %}
+{% if errors and errors[name] %}<p class="field-error">{{ errors[name] }}</p>{% endif %}
 {% endmacro %}
 
 {# Pickup and return dates, used by the search form and the car page. #}

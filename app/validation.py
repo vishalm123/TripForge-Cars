@@ -1,16 +1,18 @@
-"""Query-string validation for the cars API (rules from docs/openapi.yaml).
+"""Request validation for the cars API (rules from docs/openapi.yaml).
 
 Plain data in, plain data out: no Flask app or request needed, so the rules can
-be unit-tested directly. Routes pass `request.args` in and get back a validated
-model, or a RequestValidationError whose `details` the error handler turns into
-a 400 VALIDATION_ERROR response.
+be unit-tested directly. Routes pass `request.args` (or a JSON body) in and get
+back a validated model, or a RequestValidationError whose `details` the error
+handler turns into a 400 VALIDATION_ERROR response.
 """
 
 import re
+import unicodedata
 from datetime import date
 from typing import Annotated, Literal, Self
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -31,6 +33,7 @@ Category = Literal["ECONOMY", "COMPACT", "MIDSIZE", "SUV", "MINIVAN", "LUXURY"]
 Sort = Literal["price", "seats"]
 
 CAR_ID_PATTERN = r"^CAR-[0-9]+$"
+RESERVATION_ID_PATTERN = r"^RS-[0-9]+$"
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
@@ -60,6 +63,14 @@ def _iso_date(value: object) -> object:
 
 
 IsoDate = Annotated[date, BeforeValidator(_iso_date)]
+
+
+def _no_control_characters(value: str) -> str:
+    # Postgres text cannot store NUL (that would be a 500), and a line break or
+    # tab has no place in a name.
+    if any(unicodedata.category(char) == "Cc" for char in value):
+        raise PydanticCustomError("tripforge", "must not contain control characters")
+    return value
 
 
 class _RentalPeriod(BaseModel):
@@ -116,12 +127,48 @@ class CarDetailsQuery(_RentalPeriod):
     car_id: str = Field(pattern=CAR_ID_PATTERN)
 
 
+class ReservationRequest(_RentalPeriod):
+    """POST /api/reservations (JSON body)"""
+
+    # The contract allows no extra fields: a client sending "price" should hear
+    # that it is not accepted, not have it silently ignored.
+    model_config = ConfigDict(extra="forbid")
+
+    car_id: str = Field(pattern=CAR_ID_PATTERN)
+    # Required here, unlike search: no `| None`, no default.
+    pickup_date: IsoDate
+    return_date: IsoDate
+    driver_name: Annotated[str, AfterValidator(_no_control_characters)] = Field(
+        min_length=1, max_length=100
+    )
+
+
+class ReservationIdPath(BaseModel):
+    """GET /api/reservations/{reservation_id}"""
+
+    reservation_id: str = Field(pattern=RESERVATION_ID_PATTERN)
+
+
 def parse_search_args(args: MultiDict[str, str]) -> CarSearchQuery:
     return _parse(CarSearchQuery, args)
 
 
 def parse_details_args(car_id: str, args: MultiDict[str, str]) -> CarDetailsQuery:
     return _parse(CarDetailsQuery, args, car_id=car_id)
+
+
+def parse_reservation(body: object) -> ReservationRequest:
+    """`body` is any parsed JSON value: a client can also send a list or null."""
+    if not isinstance(body, dict):
+        raise RequestValidationError(
+            [{"field": "body", "issue": "must be a JSON object"}]
+        )
+    return _validate(ReservationRequest, body)
+
+
+def parse_reservation_id(reservation_id: str) -> str:
+    data = {"reservation_id": reservation_id}
+    return _validate(ReservationIdPath, data).reservation_id
 
 
 def _parse[M: _RentalPeriod](
@@ -136,8 +183,12 @@ def _parse[M: _RentalPeriod](
     if repeated:
         raise RequestValidationError(repeated)
 
+    return _validate(model, {**args.to_dict(), **extra})
+
+
+def _validate[M: BaseModel](model: type[M], data: dict) -> M:
     try:
-        return model.model_validate({**args.to_dict(), **extra})
+        return model.model_validate(data)
     except ValidationError as e:
         raise RequestValidationError(_details(e)) from None
 
@@ -151,7 +202,12 @@ def _details(error: ValidationError) -> list[dict[str, str]]:
         if err["type"] == "missing":
             issue = "is required"
         elif err["type"] == "string_pattern_mismatch":
-            issue = "must look like CAR-123"
+            prefix = "RS" if field == "reservation_id" else "CAR"
+            issue = f"must look like {prefix}-123"
+        elif err["type"] == "extra_forbidden":
+            issue = "is not an accepted field"
+        elif err["type"] == "string_too_short":
+            issue = "must not be empty"
         else:
             issue = err["msg"]
         details.append({"field": field, "issue": issue})

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Deterministic synthetic data generator for RentMock (tripforge-cars).
 
 Writes a single SQL file that TRUNCATEs the tables and bulk-loads them with

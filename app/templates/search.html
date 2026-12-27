@@ -4,5 +4,40 @@
 
 {% block content %}
     <h1>Search rental cars</h1>
-    <p>The search form arrives in VIS-27.</p>
+    <form method="get">
+        <label for="city">City</label>
+        <select id="city" name="city" required>
+            <option value="">Choose a city</option>
+            {% for city in cities %}
+            <option value="{{ city.city_code }}"{% if city.city_code == request.args.get("city") %} selected{% endif %}>{{ city.city_name }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit">Search</button>
+    </form>
+    {% if cars is defined %}
+        <p>{{ total }} cars</p>
+        <table>
+            <tr>
+                <th>Model</th>
+                <th>Company</th>
+                <th>Category</th>
+                <th>Seats</th>
+                <th>Transmission</th>
+                <th>Per Day</th>
+            </tr>
+            <tbody>
+                {% for car in cars %}
+                    <tr>
+                        <td>{{car.model}}</td>
+                        <td>{{car.company}}</td>
+                        <td>{{car.category}}</td>
+                        <td>{{car.seats}}</td>
+                        <td>{{car.transmission}}</td>
+                        <td>{{"$%.2f"|format(car.daily_price_usd)}}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+
 {% endblock %}

@@ -73,6 +73,13 @@
                 {% endfor %}
             </tbody>
         </table>
+        {% if paging.prev_url or paging.next_url %}
+        <nav aria-label="Result pages">
+            {% if paging.prev_url %}<a href="{{ paging.prev_url }}">Previous</a>{% endif %}
+            Page {{ paging.page }} of {{ paging.pages }}
+            {% if paging.next_url %}<a href="{{ paging.next_url }}">Next</a>{% endif %}
+        </nav>
+        {% endif %}
     {% endif %}
 
 {% endblock %}

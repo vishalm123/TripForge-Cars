@@ -1,11 +1,16 @@
 from typing import get_args
 
-from flask import Blueprint, render_template, request
+from flask import Blueprint, render_template, request, url_for
 from werkzeug.datastructures import MultiDict
 
 from ...db import get_session
 from ...services.cars import list_cities, search_cars
-from ...validation import Category, RequestValidationError, parse_search_args
+from ...validation import (
+    CarSearchQuery,
+    Category,
+    RequestValidationError,
+    parse_search_args,
+)
 
 # Templates live in app/templates/ (the app-level folder), so no template_folder here.
 web = Blueprint("web", __name__)
@@ -35,6 +40,26 @@ def index():
             cars=cars,
             total=total,
             query=query,
+            paging=_paging(args, query, total),
         )
     else:
         return render_template("search.html", cities=cities, categories=CATEGORIES)
+
+
+def _paging(args: MultiDict[str, str], query: CarSearchQuery, total: int) -> dict:
+    """Page numbers and links. A link is None when there is no such page."""
+
+    def link(offset: int) -> str:
+        # Same search, different offset: every other filter stays in the URL.
+        return url_for("web.index", **{**args.to_dict(), "offset": offset})
+
+    limit = query.limit
+    pages = (total + limit - 1) // limit  # rounded up
+    # An offset typed past the end still gets a Previous link to the last page.
+    offset = min(query.offset, pages * limit)
+    return {
+        "page": min(offset // limit + 1, pages),
+        "pages": pages,
+        "prev_url": link(max(0, offset - limit)) if offset > 0 else None,
+        "next_url": link(offset + limit) if offset + limit < total else None,
+    }

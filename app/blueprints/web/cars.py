@@ -22,7 +22,12 @@ def index():
         query = parse_search_args(args)
         cars, total = search_cars(query=query, session=get_session())
         return render_template(
-            "search.html", cities=cities, categories=CATEGORIES, cars=cars, total=total
+            "search.html",
+            cities=cities,
+            categories=CATEGORIES,
+            cars=cars,
+            total=total,
+            query=query,
         )
     else:
         return render_template("search.html", cities=cities, categories=CATEGORIES)

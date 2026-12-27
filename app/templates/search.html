@@ -12,6 +12,12 @@
             <option value="{{ city.city_code }}"{% if city.city_code == request.args.get("city") %} selected{% endif %}>{{ city.city_name }}</option>
             {% endfor %}
         </select>
+        <label for="pickup_date" id="pickup_date">Pickup Date</label>
+        <input type="date" name="pickup_date" id="pickup_date" min="2027-03-01" max="2027-05-31" value="{{ request.args.get('pickup_date', '') }}"/>
+
+        <label for="return_date" id="return_date">Return Date</label>
+        <input type="date" name="return_date" id="return_date" min="2027-03-01" max="2027-05-31" value="{{ request.args.get('return_date', '') }}"/>
+
         <label for="category">Category</label>
         <select id="category" name="category">
             <option value="">Any</option>
@@ -36,6 +42,9 @@
                 <th>Seats</th>
                 <th>Transmission</th>
                 <th>Per Day</th>
+                {% if query.has_dates %}
+                    <th>Total Price</th>
+                {% endif %}
             </tr>
             <tbody>
                 {% for car in cars %}
@@ -46,6 +55,9 @@
                         <td>{{car.seats}}</td>
                         <td>{{car.transmission}}</td>
                         <td>{{"$%.2f"|format(car.daily_price_usd)}}</td>
+                        {% if query.has_dates %}
+                            <td>{{"$%.2f"|format(car.total_price_usd)}}</td>
+                        {% endif %}
                     </tr>
                 {% endfor %}
             </tbody>

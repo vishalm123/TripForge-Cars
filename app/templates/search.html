@@ -1,85 +1,86 @@
 {% extends "base.html" %}
+{% from "macros.html" import date_fields, field_error, money, nice, period %}
 
 {% block title %}Search cars{% endblock %}
 
-{# The message under a field when its value was rejected. #}
-{% macro field_error(name) %}
-{% if errors and errors[name] %}<p>{{ errors[name] }}</p>{% endif %}
-{% endmacro %}
+{% block hero %}
+    <h1{% if cars is not defined %} class="big"{% endif %}>Book a rental car</h1>
+    {% if errors %}<p class="alert" role="alert">Please fix your search and try again.</p>{% endif %}
+    <form class="search" method="get">
+        <div class="field city">
+            <label for="city">City</label>
+            <select id="city" name="city" required>
+                <option value="">Choose a city</option>
+                {% for city in cities %}
+                <option value="{{ city.city_code }}"{% if city.city_code == request.args.get("city") %} selected{% endif %}>{{ city.city_name }}</option>
+                {% endfor %}
+            </select>
+            {{ field_error(errors, "city") }}
+        </div>
+        {{ date_fields(request.args, errors) }}
+        <div class="field">
+            <label for="category">Category</label>
+            <select id="category" name="category">
+                <option value="">Any</option>
+                {% for category in categories %}
+                <option value="{{ category }}"{% if category == request.args.get("category") %} selected{% endif %}>{{ nice(category) }}</option>
+                {% endfor %}
+            </select>
+            {{ field_error(errors, "category") }}
+        </div>
+        <div class="field">
+            <label for="sort">Sort by</label>
+            <select id="sort" name="sort">
+                <option value="price">Lowest price</option>
+                <option value="seats"{% if request.args.get("sort") == "seats" %} selected{% endif %}>Most seats</option>
+            </select>
+            {{ field_error(errors, "sort") }}
+        </div>
+        <button type="submit">Find cars</button>
+    </form>
+{% endblock %}
 
 {% block content %}
-    <h1>Search rental cars</h1>
-    {% if errors %}<p role="alert">Please fix your search and try again.</p>{% endif %}
-    <form method="get">
-        <label for="city">City</label>
-        <select id="city" name="city" required>
-            <option value="">Choose a city</option>
-            {% for city in cities %}
-            <option value="{{ city.city_code }}"{% if city.city_code == request.args.get("city") %} selected{% endif %}>{{ city.city_name }}</option>
-            {% endfor %}
-        </select>
-        {{ field_error("city") }}
-        <label for="pickup_date">Pickup Date</label>
-        <input type="date" name="pickup_date" id="pickup_date" min="2027-03-01" max="2027-05-31" value="{{ request.args.get('pickup_date', '') }}"/>
-        {{ field_error("pickup_date") }}
-
-        <label for="return_date">Return Date</label>
-        <input type="date" name="return_date" id="return_date" min="2027-03-01" max="2027-05-31" value="{{ request.args.get('return_date', '') }}"/>
-        {{ field_error("return_date") }}
-
-        <label for="category">Category</label>
-        <select id="category" name="category">
-            <option value="">Any</option>
-            {% for category in categories %}
-            <option value="{{ category }}"{% if category == request.args.get("category") %} selected{% endif %}>{{ category|capitalize if category != "SUV" else category }}</option>
-            {% endfor %}
-        </select>
-        {{ field_error("category") }}
-        <label for="sort">Sort by</label>
-        <select id="sort" name="sort">
-            <option value="price">Lowest price</option>
-            <option value="seats"{% if request.args.get("sort") == "seats" %} selected{% endif %}>Most seats</option>
-        </select>
-        {{ field_error("sort") }}
-        <button type="submit">Search</button>
-    </form>
-    {% if cars is defined %}
-        <p>{{ total }} cars</p>
+    {% if cars is defined and total == 0 %}
+        <p class="empty">No cars match this search. Try other dates or another category.</p>
+    {% elif cars is defined %}
+        <h2>{{ total }} car{{ "" if total == 1 else "s" }}{% if query.has_dates %} free {{ period(query) }}{% endif %}</h2>
         <table>
-            <tr>
-                <th>Model</th>
-                <th>Company</th>
-                <th>Category</th>
-                <th>Seats</th>
-                <th>Transmission</th>
-                <th>Per Day</th>
-                {% if query.has_dates %}
-                    <th>Total Price</th>
-                {% endif %}
-            </tr>
+            <thead>
+                <tr>
+                    <th>Model</th>
+                    <th>Company</th>
+                    <th>Category</th>
+                    <th>Transmission</th>
+                    <th class="num">Seats</th>
+                    <th class="num">Per day</th>
+                    {% if query.has_dates %}
+                    <th class="num">{{ query.days }} day{{ "" if query.days == 1 else "s" }}</th>
+                    {% endif %}
+                </tr>
+            </thead>
             <tbody>
                 {% for car in cars %}
-                    <tr>
-                        <td><a href="{{ url_for('web.details', car_id=car.car_id, pickup_date=query.pickup_date, return_date=query.return_date) }}">{{ car.model }}</a></td>
-                        <td>{{car.company}}</td>
-                        <td>{{car.category}}</td>
-                        <td>{{car.seats}}</td>
-                        <td>{{car.transmission}}</td>
-                        <td>{{"$%.2f"|format(car.daily_price_usd)}}</td>
-                        {% if query.has_dates %}
-                            <td>{{"$%.2f"|format(car.total_price_usd)}}</td>
-                        {% endif %}
-                    </tr>
+                <tr>
+                    <td class="model"><a href="{{ url_for('web.details', car_id=car.car_id, pickup_date=query.pickup_date, return_date=query.return_date) }}">{{ car.model }}</a></td>
+                    <td class="company">{{ car.company }}</td>
+                    <td>{{ nice(car.category) }}</td>
+                    <td>{{ nice(car.transmission) }}</td>
+                    <td class="num">{{ car.seats }}<span class="unit"> seats</span></td>
+                    <td class="num price">{{ money(car.daily_price_usd) }}<span class="unit"> per day</span></td>
+                    {% if query.has_dates %}
+                    <td class="num total">{{ money(car.total_price_usd) }}<span class="unit"> total</span></td>
+                    {% endif %}
+                </tr>
                 {% endfor %}
             </tbody>
         </table>
         {% if paging.prev_url or paging.next_url %}
-        <nav aria-label="Result pages">
+        <nav class="paging" aria-label="Result pages">
             {% if paging.prev_url %}<a href="{{ paging.prev_url }}">Previous</a>{% endif %}
-            Page {{ paging.page }} of {{ paging.pages }}
+            <span>Page {{ paging.page }} of {{ paging.pages }}</span>
             {% if paging.next_url %}<a href="{{ paging.next_url }}">Next</a>{% endif %}
         </nav>
         {% endif %}
     {% endif %}
-
 {% endblock %}

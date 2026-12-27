@@ -4,15 +4,21 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}RentMock{% endblock %} · synthetic car rentals</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
     <header>
         <a href="{{ url_for('web.index') }}">RentMock</a>
-        <p><strong>Synthetic demo data.</strong> No real cars, companies or reservations.</p>
+        <p>Synthetic demo data. No real cars, companies or reservations.</p>
     </header>
 
     <main>
-        {% block content %}{% endblock %}
+        <div class="hero">
+            {% block hero %}{% endblock %}
+        </div>
+        <div class="content">
+            {% block content %}{% endblock %}
+        </div>
     </main>
 </body>
 </html>

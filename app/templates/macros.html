@@ -1,0 +1,23 @@
+{# "ECONOMY" -> "Economy"; SUV is an abbreviation, so it stays as it is. #}
+{% macro nice(value) %}{{ value if value == "SUV" else value|capitalize }}{% endmacro %}
+
+{% macro money(value) %}{{ "$%.2f"|format(value) }}{% endmacro %}
+
+{# "Mar 15 to Mar 20, 2027" #}
+{% macro period(query) %}{{ query.pickup_date.strftime("%b %d") }} to {{ query.return_date.strftime("%b %d, %Y") }}{% endmacro %}
+
+{# The message under a field when its value was rejected. #}
+{% macro field_error(errors, name) %}
+{% if errors and errors[name] %}<p class="field-error">{{ errors[name]|replace("_", " ") }}</p>{% endif %}
+{% endmacro %}
+
+{# Pickup and return dates, used by the search form and the car page. #}
+{% macro date_fields(args, errors) %}
+{% for name, label in [("pickup_date", "Pickup date"), ("return_date", "Return date")] %}
+        <div class="field">
+            <label for="{{ name }}">{{ label }}</label>
+            <input type="date" name="{{ name }}" id="{{ name }}" min="2027-03-01" max="2027-05-31" value="{{ args.get(name, '') }}">
+            {{ field_error(errors, name) }}
+        </div>
+{% endfor %}
+{% endmacro %}

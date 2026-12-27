@@ -49,11 +49,19 @@ def index():
 
 @web.get("/cars/<car_id>")
 def details(car_id: str):
-    query = parse_details_args(car_id, _filled_args())
+    errors = None
+    try:
+        query = parse_details_args(car_id, _filled_args())
+    except RequestValidationError as e:
+        # Bad dates: still show the car, with each message beside its field.
+        # (A bad car_id fails again here and gets the normal 400 page.)
+        query = parse_details_args(car_id, MultiDict())
+        errors = {d["field"]: d["issue"] for d in e.details}
     car = get_car(get_session(), query)
     if car is None:
         abort(404, description=f"Car {car_id} not found")
-    return render_template("detail.html", car=car, query=query)
+    page = render_template("detail.html", car=car, query=query, errors=errors)
+    return page, 400 if errors else 200
 
 
 def _filled_args() -> MultiDict[str, str]:

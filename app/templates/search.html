@@ -2,8 +2,14 @@
 
 {% block title %}Search cars{% endblock %}
 
+{# The message under a field when its value was rejected. #}
+{% macro field_error(name) %}
+{% if errors and errors[name] %}<p>{{ errors[name] }}</p>{% endif %}
+{% endmacro %}
+
 {% block content %}
     <h1>Search rental cars</h1>
+    {% if errors %}<p role="alert">Please fix your search and try again.</p>{% endif %}
     <form method="get">
         <label for="city">City</label>
         <select id="city" name="city" required>
@@ -12,11 +18,14 @@
             <option value="{{ city.city_code }}"{% if city.city_code == request.args.get("city") %} selected{% endif %}>{{ city.city_name }}</option>
             {% endfor %}
         </select>
-        <label for="pickup_date" id="pickup_date">Pickup Date</label>
+        {{ field_error("city") }}
+        <label for="pickup_date">Pickup Date</label>
         <input type="date" name="pickup_date" id="pickup_date" min="2027-03-01" max="2027-05-31" value="{{ request.args.get('pickup_date', '') }}"/>
+        {{ field_error("pickup_date") }}
 
-        <label for="return_date" id="return_date">Return Date</label>
+        <label for="return_date">Return Date</label>
         <input type="date" name="return_date" id="return_date" min="2027-03-01" max="2027-05-31" value="{{ request.args.get('return_date', '') }}"/>
+        {{ field_error("return_date") }}
 
         <label for="category">Category</label>
         <select id="category" name="category">
@@ -25,11 +34,13 @@
             <option value="{{ category }}"{% if category == request.args.get("category") %} selected{% endif %}>{{ category|capitalize if category != "SUV" else category }}</option>
             {% endfor %}
         </select>
+        {{ field_error("category") }}
         <label for="sort">Sort by</label>
         <select id="sort" name="sort">
             <option value="price">Lowest price</option>
             <option value="seats"{% if request.args.get("sort") == "seats" %} selected{% endif %}>Most seats</option>
         </select>
+        {{ field_error("sort") }}
         <button type="submit">Search</button>
     </form>
     {% if cars is defined %}

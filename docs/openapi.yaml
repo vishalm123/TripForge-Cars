@@ -88,6 +88,57 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "503": { $ref: "#/components/responses/Unavailable" }
 
+  /api/reservations:
+    post:
+      operationId: reserveCar
+      summary: Reserve a car
+      description: |
+        Simulated reservation: nothing real is booked or paid. The rental rules are the same as for search
+        (dates inside the data window, 1 to 30 days). The server calculates `total_price_usd`.
+        A car is never double-booked: if the period overlaps a confirmed reservation, or the car is inactive,
+        the response is 409 CONFLICT and nothing is saved.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReservationRequest" }
+      responses:
+        "201":
+          description: Reservation confirmed
+          headers:
+            Location:
+              description: Path of the new reservation.
+              schema: { type: string }
+              example: /api/reservations/RS-100500
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reservation" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: The car is not available for this period
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: CONFLICT, message: "Car CAR-1024 is not available from 2027-03-15 to 2027-03-20" } }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+  /api/reservations/{reservation_id}:
+    get:
+      operationId: getReservation
+      summary: Reservation details
+      parameters:
+        - { name: reservation_id, in: path, required: true, schema: { $ref: "#/components/schemas/ReservationId" } }
+      responses:
+        "200":
+          description: The reservation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reservation" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
 components:
   schemas:
     Health:
@@ -155,6 +206,44 @@ components:
           type: number
           description: Only present when dates were sent. `days * daily_price_usd`.
           example: 310.00
+
+    ReservationRequest:
+      type: object
+      additionalProperties: false
+      required: [car_id, pickup_date, return_date, driver_name]
+      properties:
+        car_id: { $ref: "#/components/schemas/CarId" }
+        pickup_date: { type: string, format: date, example: "2027-03-15" }
+        return_date: { type: string, format: date, example: "2027-03-20" }
+        driver_name:
+          type: string
+          description: Leading and trailing spaces are removed. Control characters (such as line breaks) are rejected.
+          minLength: 1
+          maxLength: 100
+          example: Avery Testwell
+
+    ReservationId:
+      type: string
+      pattern: "^RS-[0-9]+$"
+      example: RS-100500
+
+    Reservation:
+      type: object
+      required: [reservation_id, car_id, pickup_date, return_date, days, driver_name, total_price_usd, status, created_at, is_synthetic]
+      properties:
+        reservation_id: { $ref: "#/components/schemas/ReservationId" }
+        car_id: { $ref: "#/components/schemas/CarId" }
+        pickup_date: { type: string, format: date, example: "2027-03-15" }
+        return_date: { type: string, format: date, example: "2027-03-20" }
+        days: { type: integer, minimum: 1, maximum: 30, example: 5 }
+        driver_name: { type: string, example: Avery Testwell }
+        total_price_usd:
+          type: number
+          description: "`days * daily_price_usd` at the time of booking."
+          example: 310.00
+        status: { type: string, enum: [CONFIRMED, CANCELLED] }
+        created_at: { type: string, format: date-time, example: "2026-12-27T21:30:00Z" }
+        is_synthetic: { type: boolean, const: true }
 
     Pagination:
       type: object

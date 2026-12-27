@@ -1,6 +1,6 @@
 # RentMock: tripforge-cars
 
-**Synthetic rental-car search and simulated reservation service** for TripForge, a collaborative AI travel planner. It will provide a REST API and server-rendered pages (Flask + Jinja) on its own PostgreSQL database.
+**Synthetic rental-car search and simulated reservation service** for TripForge, a collaborative AI travel planner. It provides a REST API and server-rendered pages (Flask + Jinja) on its own PostgreSQL database. Search and car details work today; reservations are next.
 
 > ⚠️ **Everything here is synthetic.** Companies, cars, prices and reservations are generated test data. Nothing is real, rentable or connected to any rental company.
 
@@ -14,8 +14,8 @@
 | Local dev Postgres + dbmate (`docker-compose.dev.yml`) | ✅ Done (VIS-24) |
 | Flask app factory, config, SQLAlchemy, blueprints, `GET /health`, error handling, request logging | ✅ Done (VIS-25) |
 | `GET /api/cars`, `GET /api/cars/{id}` with date-aware availability, OpenAPI contract | ✅ Done (VIS-26) |
-| Jinja pages: search, detail, reserve | ⬜ VIS-27 |
-| `POST /api/reservations`, `GET /api/reservations/{id}` (409 on overlap) | ⬜ VIS-28 |
+| Jinja pages: search and car details | ✅ Done (VIS-27) |
+| `POST /api/reservations`, `GET /api/reservations/{id}` (409 on overlap), reserve page | ⬜ VIS-28 |
 | pytest suite, Dockerfile (gunicorn), CI with ruff | ⬜ VIS-29 |
 
 ## Part of TripForge
@@ -81,7 +81,7 @@ uv sync
 uv run flask --app app run --port 3002
 ```
 
-Open <http://localhost:3002/> (placeholder search page) and <http://localhost:3002/health>. Add `--debug` for auto-reload while developing, but note that debug mode shows Flask's debugger instead of the app's 500 page.
+Open <http://localhost:3002/> (the search page) and <http://localhost:3002/health>. Add `--debug` for auto-reload while developing, but note that debug mode shows Flask's debugger instead of the app's 500 page.
 
 The app refuses to start if `DATABASE_URL` or `SECRET_KEY` is missing, or if `DB_STATEMENT_TIMEOUT_MS` / `LOG_LEVEL` is invalid.
 
@@ -111,7 +111,8 @@ The contract is [docs/openapi.yaml](docs/openapi.yaml): it is the source of trut
 | GET | `/health` | `200 {"status":"ok"}`, or `503` with error code `UNAVAILABLE` when the database is unreachable |
 | GET | `/api/cars` | Search active cars in a city: `{"data": [Car], "pagination": {limit, offset, total}}` |
 | GET | `/api/cars/{car_id}` | One `Car`, or `404 NOT_FOUND` |
-| GET | `/` | Placeholder search page; real pages arrive in VIS-27 |
+| GET | `/` | HTML search page |
+| GET | `/cars/{car_id}` | HTML car details page |
 
 ### Car search
 
@@ -135,6 +136,17 @@ curl.exe "http://localhost:3002/api/cars?city=LAX&pickup_date=2027-03-15&return_
 curl.exe "http://localhost:3002/api/cars/CAR-1010?pickup_date=2027-03-15&return_date=2027-03-20"
 ```
 
+### Web pages
+
+| Page | What it does |
+|---|---|
+| `/` | Search form: city, dates, category, sort. Results show 20 cars per page with Previous / Next links that keep the filters. With dates, only free cars are listed, with the total price. |
+| `/cars/{car_id}` | The car's facts and daily price. Choose dates there to see whether it is free and the total. |
+
+- The pages take the same query parameters and use the same validation and services as the API, so both give the same results. One difference: blank form fields (`category=`) are dropped before validation, while the API rejects them.
+- Invalid input shows the form again (status 400) with a message beside the field, such as "Please choose a return date."
+- One stylesheet, system fonts, no JavaScript.
+
 **Errors** use one shape everywhere under `/api/`: `{"error": {"code", "message", "details?"}}` with codes `VALIDATION_ERROR` 400, `NOT_FOUND` 404, `METHOD_NOT_ALLOWED` 405, `CONFLICT` 409, `INTERNAL` 500, `UNAVAILABLE` 503. Validation errors list every bad field in `details` (`[{"field": "city", "issue": "..."}]`). A database that is unreachable, restarting or too slow (`statement_timeout`) gives 503 on every route. Other paths get an HTML error page. Unexpected errors return a generic message; the details go to the log only.
 
 **Logging:** one line per request (`GET /api/cars 200 0.4ms`); 4xx are logged as warnings, crashes with the full traceback. Request bodies are never logged.
@@ -151,12 +163,13 @@ app/
 ├── request_logging.py   # one log line per request
 ├── validation.py        # query-string rules (Pydantic), no Flask inside
 ├── services/
-│   └── cars.py          # search / details SQL (availability with NOT EXISTS), no Flask inside
+│   └── cars.py          # search / details / city list SQL (availability with NOT EXISTS), no Flask inside
 ├── blueprints/
 │   ├── health.py        # GET /health
 │   ├── api/cars.py      # GET /api/cars, /api/cars/{car_id} (thin routes)
-│   └── web/cars.py      # HTML pages
-└── templates/           # base.html layout, search.html, error.html
+│   └── web/cars.py      # HTML pages: /, /cars/{car_id}; paging links, friendly error messages
+├── templates/           # base.html layout, search.html, detail.html, error.html, macros.html (shared helpers)
+└── static/style.css     # all styling
 docs/
 ├── openapi.yaml         # API contract (source of truth)
 └── redocly.yaml         # lint rules for the contract

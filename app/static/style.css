@@ -195,6 +195,16 @@ button:hover {
     background: var(--action-hover);
 }
 
+button.secondary {
+    color: var(--ink);
+    background: #fff;
+    border: 1px solid var(--field-line);
+}
+
+button.secondary:hover {
+    background: #f1f2f3;
+}
+
 .search button {
     margin-top: 24px; /* lines up with the inputs, below their labels */
 }
@@ -329,6 +339,17 @@ tbody tr:hover {
     grid-column: 1 / -1;
 }
 
+.reserve {
+    display: grid;
+    gap: 12px;
+    margin-top: 16px;
+}
+
+.reserve + .dates {
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+}
+
 dl {
     display: grid;
     grid-template-columns: 140px 1fr;
@@ -348,6 +369,10 @@ dt {
 
 dd {
     color: var(--ink);
+}
+
+.confirmation {
+    max-width: 640px;
 }
 
 @media (max-width: 992px) {
@@ -444,7 +469,7 @@ dd {
         text-align: left;
     }
 
-    .total {
+    td.total {
         grid-column: 1 / -1;
     }
 
